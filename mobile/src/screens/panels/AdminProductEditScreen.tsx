@@ -21,6 +21,12 @@ export default function AdminProductEditScreen({ route, navigation }: any) {
   const [olcham, setOlcham] = useState(product?.olcham || "");
   const [rang, setRang] = useState(product?.rang || "");
   const [tavsif, setTavsif] = useState(product?.tavsif || "");
+  const [kategoriya, setKategoriya] = useState(product?.kategoriya || "");
+  const [holatTuri, setHolatTuri] = useState(product?.holat_turi || "yangi");
+  const [holatIzohi, setHolatIzohi] = useState(product?.holat_izohi || "");
+  const [porsiya, setPorsiya] = useState(product?.porsiya || "");
+  const [tayyorlanish, setTayyorlanish] = useState(product?.tayyorlanish_daq != null ? String(product.tayyorlanish_daq) : "");
+  const [stopList, setStopList] = useState(!!product?.stop_list);
   // Ko'p rasm: birinchisi asosiy (kartochkada ko'rinadi), qolganlari karuselda.
   const [suratlar, setSuratlar] = useState<string[]>(() => {
     const b = product?.rasm_url ? [product.rasm_url] : [];
@@ -30,7 +36,6 @@ export default function AdminProductEditScreen({ route, navigation }: any) {
   const [nisbat, setNisbat] = useState<string>(product?.rasm_nisbati || "1:1");
   const [muddat, setMuddat] = useState<string | null>(product?.skidka_muddati || null);
   const [miqdor, setMiqdor] = useState(product?.miqdor != null ? String(product.miqdor) : "");
-  const [mahfiy, setMahfiy] = useState(product?.korinish === "mahfiy");
   const [busy, setBusy] = useState(false);
   const [yuklanmoqda, setYuklanmoqda] = useState(false);
 
@@ -84,6 +89,12 @@ export default function AdminProductEditScreen({ route, navigation }: any) {
     const body: any = {
       nomi: nomi.trim(),
       narxi: narxNum,
+      kategoriya: kategoriya.trim() || null,
+      holat_turi: holatTuri,
+      holat_izohi: holatIzohi.trim() || null,
+      porsiya: porsiya.trim() || null,
+      tayyorlanish_daq: tayyorlanish.trim() ? Math.max(1, Number(tayyorlanish) || 1) : null,
+      stop_list: stopList,
       skidka_foizi: skidka ? Math.min(99, Math.max(0, Number(skidka) || 0)) : 0,
       olcham: olcham.trim() || null,
       rang: rang.trim() || null,
@@ -92,7 +103,6 @@ export default function AdminProductEditScreen({ route, navigation }: any) {
       rasm_urls: suratlar.length ? suratlar : null,
       rasm_nisbati: nisbat,
       skidka_muddati: muddat,
-      korinish: mahfiy ? "mahfiy" : "ommaviy",
       miqdor: miqdor.trim() === "" ? null : Math.max(0, Number(miqdor) || 0),
     };
     setBusy(true);
@@ -120,6 +130,19 @@ export default function AdminProductEditScreen({ route, navigation }: any) {
 
       <Label t="Chegirma (%)" />
       <TextInput style={styles.in} value={skidka} onChangeText={setSkidka} keyboardType="numeric" placeholder="0" />
+
+      <Label t="Kategoriya" />
+      <TextInput style={styles.in} value={kategoriya} onChangeText={setKategoriya} placeholder="Masalan: Kiyim, Pitsa, Ichimlik" />
+      <Label t="Mahsulot holati" />
+      <View style={styles.nisbatlar}>
+        {[["yangi","Yangi"],["ishlatilgan","Ishlatilgan"],["nuqsonli","Nuqsonli"]].map(([v,l])=><TouchableOpacity key={v} onPress={()=>setHolatTuri(v)} style={[styles.nisbat,holatTuri===v&&styles.nisbatOn]}><Text style={[styles.nisbatText,holatTuri===v&&styles.nisbatTextOn]}>{l}</Text></TouchableOpacity>)}
+      </View>
+      {holatTuri==="nuqsonli"&&<><Label t="Nuqson haqida izoh" /><TextInput style={styles.in} value={holatIzohi} onChangeText={setHolatIzohi} placeholder="Nuqsonni aniq yozing" /></>}
+      <Label t="Taom porsiyasi (kafe uchun)" />
+      <TextInput style={styles.in} value={porsiya} onChangeText={setPorsiya} placeholder="Masalan: 1 porsiya / 350 g" />
+      <Label t="Tayyorlanish vaqti (daqiqa)" />
+      <TextInput style={styles.in} value={tayyorlanish} onChangeText={setTayyorlanish} keyboardType="numeric" placeholder="Masalan: 20" />
+      <TouchableOpacity onPress={()=>setStopList(v=>!v)} style={styles.stopRow}><Ionicons name={stopList?"checkbox":"square-outline"} size={20} color={colors.brand}/><Text style={styles.stopText}>Stop-list (vaqtincha tugagan)</Text></TouchableOpacity>
 
       <View style={styles.two}>
         <View style={{ flex: 1 }}>
@@ -214,13 +237,6 @@ export default function AdminProductEditScreen({ route, navigation }: any) {
       <TextInput style={[styles.in, { height: 90, textAlignVertical: "top" }]} value={tavsif}
         onChangeText={setTavsif} placeholder="Mahsulot haqida..." multiline />
 
-      <TouchableOpacity style={styles.check} onPress={() => setMahfiy((v) => !v)}>
-        <View style={[styles.box, mahfiy && styles.boxOn]}>
-          {mahfiy && <Text style={{ color: "#fff", fontWeight: "900" }}>✓</Text>}
-        </View>
-        <Text style={styles.checkText}>🔒 Mahfiy mahsulot (faqat kod bilan)</Text>
-      </TouchableOpacity>
-
       <Btn label={busy ? "Saqlanmoqda..." : "Saqlash"} onPress={save} disabled={busy} style={{ marginTop: spacing.lg }} />
     </ScrollView>
   );
@@ -231,6 +247,8 @@ function Label({ t }: { t: string }) {
 }
 
 const styles = StyleSheet.create({
+  stopRow:{flexDirection:"row",alignItems:"center",gap:9,paddingVertical:12},
+  stopText:{fontSize:13,fontWeight:"700",color:colors.text},
   h: { fontSize: font.h1, fontWeight: "800", color: colors.text, marginBottom: spacing.md },
   label: { color: colors.textMuted, marginTop: spacing.md, marginBottom: 6, fontWeight: "600" },
   in: {

@@ -16,6 +16,7 @@ import ErrorBoundary from "./src/ui/ErrorBoundary";
 import { useOtaUpdate } from "./src/useOtaUpdate";
 import LoginScreen from "./src/screens/LoginScreen";
 import CatalogScreen from "./src/screens/CatalogScreen";
+import StoreScreen from "./src/screens/StoreScreen";
 import ProductScreen from "./src/screens/ProductScreen";
 import CartScreen from "./src/screens/CartScreen";
 import OrdersScreen from "./src/screens/OrdersScreen";
@@ -26,11 +27,15 @@ import AdminHomeScreen from "./src/screens/panels/AdminHomeScreen";
 import AdminProductsScreen from "./src/screens/panels/AdminProductsScreen";
 import AdminProductEditScreen from "./src/screens/panels/AdminProductEditScreen";
 import AdminOrdersScreen from "./src/screens/panels/AdminOrdersScreen";
-import AdminStatsScreen from "./src/screens/panels/AdminStatsScreen";
 import AdminPromoScreen from "./src/screens/panels/AdminPromoScreen";
-import AdminWithdrawScreen from "./src/screens/panels/AdminWithdrawScreen";
-import MoliyaHomeScreen from "./src/screens/panels/MoliyaHomeScreen";
-import MenejerHomeScreen from "./src/screens/panels/MenejerHomeScreen";
+import MealsScreen from "./src/screens/MealsScreen";
+import BecomeSellerScreen from "./src/screens/BecomeSellerScreen";
+import RulesScreen from "./src/screens/RulesScreen";
+import SuperAdminHomeScreen from "./src/screens/panels/SuperAdminHomeScreen";
+import KuryerHomeScreen from "./src/screens/panels/KuryerHomeScreen";
+import AdminStoreSettingsScreen from "./src/screens/panels/AdminStoreSettingsScreen";
+import AdminZonesScreen from "./src/screens/panels/AdminZonesScreen";
+import AdminPickupPointsScreen from "./src/screens/panels/AdminPickupPointsScreen";
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -62,6 +67,16 @@ function CatalogStack() {
     <Stack.Navigator screenOptions={stackScreenOptions}>
       <Stack.Screen name="Katalog" component={CatalogScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Product" component={ProductScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Store" component={StoreScreen} options={{ title: "Do‘kon" }} />
+    </Stack.Navigator>
+  );
+}
+
+function MealsStack() {
+  return (
+    <Stack.Navigator screenOptions={stackScreenOptions}>
+      <Stack.Screen name="TaomlarHome" component={MealsScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Product" component={ProductScreen} options={{ headerShown: false }} />
     </Stack.Navigator>
   );
 }
@@ -87,6 +102,7 @@ function MainTabs() {
           // Faol bo'lganda to'ldirilgan ikonka — joriy bo'lim aniq ko'rinsin.
           const map: Record<string, [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap]> = {
             KatalogTab: ["storefront", "storefront-outline"],
+            TaomlarTab: ["restaurant", "restaurant-outline"],
             Savat: ["bag", "bag-outline"],
             Buyurtmalar: ["cube", "cube-outline"],
             Profil: ["person-circle", "person-circle-outline"],
@@ -98,6 +114,7 @@ function MainTabs() {
       })}
     >
       <Tab.Screen name="KatalogTab" component={CatalogStack} options={{ title: "Katalog" }} />
+      <Tab.Screen name="TaomlarTab" component={MealsStack} options={{ title: "Taomlar" }} />
       <Tab.Screen name="Savat" component={CartScreen} options={{ tabBarBadge: count || undefined }} />
       <Tab.Screen name="Buyurtmalar" component={OrdersScreen} />
       <Tab.Screen name="Profil" component={BalanceScreen} />
@@ -106,7 +123,7 @@ function MainTabs() {
 }
 
 function RootNav() {
-  const { loading, user } = useAuth();
+  const { loading } = useAuth();
   if (loading) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg }}>
@@ -114,23 +131,24 @@ function RootNav() {
       </View>
     );
   }
-  if (!user) return <LoginScreen />;
+  // Katalog va savat mehmonlar uchun ham ochiq. Himoyalangan amallar login so‘raydi.
   return (
     <Root.Navigator screenOptions={stackScreenOptions}>
       <Root.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
-      <Root.Screen name="OrderPayment" component={OrderPaymentScreen} options={{ title: "Buyurtma to'lovi" }} />
-      {/* Admin paneli */}
-      <Root.Screen name="AdminHome" component={AdminHomeScreen} options={{ title: "🛠 Admin paneli" }} />
+      <Root.Screen name="Login" component={LoginScreen} options={{ title: "Telegram orqali kirish" }} />
+      <Root.Screen name="OrderPayment" component={OrderPaymentScreen} options={{ title: "Buyurtma to‘lovi" }} />
+      <Root.Screen name="BecomeSeller" component={BecomeSellerScreen} options={{ title: "Sotuvchi bo‘lish" }} />
+      <Root.Screen name="Rules" component={RulesScreen} options={{ title: "Foydalanish qoidalari" }} />
+      <Root.Screen name="AdminHome" component={AdminHomeScreen} options={{ title: "Do‘kon boshqaruvi" }} />
       <Root.Screen name="AdminProducts" component={AdminProductsScreen} options={{ title: "Mahsulotlar" }} />
       <Root.Screen name="AdminProductEdit" component={AdminProductEditScreen} options={{ title: "Mahsulot" }} />
       <Root.Screen name="AdminOrders" component={AdminOrdersScreen} options={{ title: "Buyurtmalar" }} />
-      <Root.Screen name="AdminStats" component={AdminStatsScreen} options={{ title: "Statistika" }} />
       <Root.Screen name="AdminPromo" component={AdminPromoScreen} options={{ title: "Promo kod" }} />
-      <Root.Screen name="AdminWithdraw" component={AdminWithdrawScreen} options={{ title: "Pul yechish" }} />
-      {/* Moliya paneli */}
-      <Root.Screen name="MoliyaHome" component={MoliyaHomeScreen} options={{ title: "💰 Moliya paneli" }} />
-      {/* Menejer paneli */}
-      <Root.Screen name="MenejerHome" component={MenejerHomeScreen} options={{ title: "👔 Menejer paneli" }} />
+      <Root.Screen name="AdminStoreSettings" component={AdminStoreSettingsScreen} options={{ title: "Do‘kon sozlamalari" }} />
+      <Root.Screen name="AdminZones" component={AdminZonesScreen} options={{ title: "Yetkazish hududlari" }} />
+      <Root.Screen name="AdminPickupPoints" component={AdminPickupPointsScreen} options={{ title: "Olib ketish punktlari" }} />
+      <Root.Screen name="SuperAdminHome" component={SuperAdminHomeScreen} options={{ title: "Superadmin paneli" }} />
+      <Root.Screen name="KuryerHome" component={KuryerHomeScreen} options={{ title: "Kuryer paneli" }} />
     </Root.Navigator>
   );
 }

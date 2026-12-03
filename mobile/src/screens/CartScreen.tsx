@@ -1,27 +1,54 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert, Image,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as Location from "expo-location";
 import { api, money } from "../api";
 import { colors, radius, spacing, font, shadow , border } from "../theme";
 import { effPrice, rasmUrl } from "../types";
 import { useCart } from "../cart/CartContext";
-import { usePrompt } from "../ui/Prompt";
+import { useAuth } from "../auth/AuthContext";
 import { ChegirmaTaymer } from "../ui/Glass";
 
-const DELIVERY_FEE = 100;
+type Zone = { id:number; hudud_nomi:string; vaqt_oraligi?:string|null; boshlanish_soati?:string|null; narx:number };
 
 export default function CartScreen({ navigation }: any) {
   const { lines, subtotal, changeQty, clear, keyOf } = useCart();
+  const { user } = useAuth();
   const [manzil, setManzil] = useState("");
+  const [coords, setCoords] = useState<{latitude:number;longitude:number}|null>(null);
+  const [locationBusy, setLocationBusy] = useState(false);
+  const [zones, setZones] = useState<Zone[]>([]);
+  const [hududId, setHududId] = useState<number | null>(null);
+  const [storeInfo, setStoreInfo] = useState<any>(null);
+  const storeIds = Array.from(new Set(lines.map(l => l.product.store_id)));
+  const singleStoreId = storeIds.length === 1 ? storeIds[0] : null;
+
+  useEffect(() => {
+    let live = true;
+    async function loadDelivery() {
+      if (!singleStoreId) { setZones([]); setHududId(null); setStoreInfo(null); return; }
+      const [store, zone] = await Promise.all([
+        api<any>(`/api/stores/${singleStoreId}`),
+        api<Zone[]>(`/api/hududlar?store_id=${singleStoreId}`)
+      ]);
+      if (!live) return;
+      setStoreInfo(store.ok ? store.data : null);
+      const next = zone.ok && Array.isArray(zone.data) ? zone.data : [];
+      setZones(next);
+      setHududId(next.length ? next[0].id : null);
+    }
+    loadDelivery();
+    return () => { live = false; };
+  }, [singleStoreId]);
   const [busy, setBusy] = useState(false);
-  const prompt = usePrompt();
   const [promo, setPromo] = useState("");
   const [promoHolat, setPromoHolat] = useState<any>(null);
   const [promoBusy, setPromoBusy] = useState(false);
+  const [acceptedRules, setAcceptedRules] = useState(false);
 
-  const fee = lines.length ? DELIVERY_FEE : 0;
+  const fee = zones.find(z => z.id === hududId)?.narx || Number(storeInfo?.kuryer_narxi || 0);
   // Promo faqat o'ziga tegishli do'kon mahsulotlariga tushadi.
   const promoChegirma = promoHolat?.ok
     ? lines
@@ -29,7 +56,9 @@ export default function CartScreen({ navigation }: any) {
         .reduce((s, l) => s + effPrice(l.product) * l.soni, 0) *
       (promoHolat.chegirma_foizi / 100)
     : 0;
-  const total = Math.max(0, subtotal - promoChegirma) + fee;
+  const total = Math.max(0, subtotal - promoChegirma) + (storeInfo?.turi === "kafe" ? 0 : fee);
+  const upfront = storeInfo?.turi === "kafe" ? total : Math.max(0, subtotal - promoChegirma) * 0.5 + fee;
+  const remaining = storeInfo?.turi === "kafe" ? 0 : Math.max(0, subtotal - promoChegirma) * 0.5;
 
   /** Promo kodni buyurtmadan oldin tekshiradi (mijoz darhol javob ko'rsin). */
   async function promoTekshir() {
@@ -45,16 +74,40 @@ export default function CartScreen({ navigation }: any) {
     else setPromoHolat({ ok: false, sabab: "Tekshirib bo'lmadi. Internetni tekshiring." });
   }
 
-  async function doCheckout(tel?: string) {
-    const items = lines.map((l) => ({
-      product_id: l.product.id, soni: l.soni,
-      olcham: l.olcham || null, rang: l.rang || null,
-    }));
-    if (tel) await api("/api/confirm-phone", { method: "POST", body: { tel } });
-    const { ok, status, data } = await api<any>("/api/checkout", {
+  async function useCurrentLocation() {
+    setLocationBusy(true);
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== "granted") {
+        Alert.alert("Joylashuv ruxsati", "Manzilni avtomatik aniqlash uchun joylashuv ruxsatini yoqing. Manzilni qo‘lda ham kiritishingiz mumkin.");
+        return;
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      setCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+      const places = await Location.reverseGeocodeAsync({ latitude: position.coords.latitude, longitude: position.coords.longitude });
+      const place = places[0];
+      if (place) setManzil([place.street, place.name, place.district, place.city, place.region].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(", "));
+      else setManzil(`${position.coords.latitude.toFixed(6)}, ${position.coords.longitude.toFixed(6)}`);
+    } catch {
+      Alert.alert("Joylashuv aniqlanmadi", "GPS yoqilganini tekshiring yoki manzilni qo‘lda kiriting.");
+    } finally { setLocationBusy(false); }
+  }
+
+  async function doCheckout() {
+    if (!singleStoreId) {
+      Alert.alert("Buyurtmalarni ajrating", "Hozirgi server bitta checkout so‘rovida turli do‘konlarning yetkazish usullarini alohida tanlashni qo‘llamaydi. Savatda bitta do‘kon mahsulotlarini qoldirib buyurtma bering.");
+      return;
+    }
+    const isCafe = storeInfo?.turi === "kafe";
+    const items = lines.map((l) => ({ product_id: l.product.id, soni: l.soni }));
+    const { ok, data } = await api<any>("/api/checkout", {
       method: "POST",
       body: {
-        items, yetkazish_turi: "kuryer", manzil: manzil.trim(),
+        items, yetkazish_turi: isCafe ? "pickup" : "kuryer",
+        manzil: isCafe ? null : manzil.trim(),
+        hudud_id: !isCafe && hududId ? hududId : undefined,
+        lokatsiya_lat: !isCafe && coords ? coords.latitude : undefined,
+        lokatsiya_lng: !isCafe && coords ? coords.longitude : undefined,
         promo_kod: promoHolat?.ok ? promoHolat.kod : undefined,
       },
     });
@@ -73,7 +126,7 @@ export default function CartScreen({ navigation }: any) {
           [{
             text: "To'lovga o'tish",
             onPress: () => navigation.navigate("OrderPayment", {
-              orderId: o.id, summa: o.jami_narx,
+              orderId: o.id, summa: o.oldindan_summa ?? o.jami_narx,
             }),
           }]
         );
@@ -87,24 +140,19 @@ export default function CartScreen({ navigation }: any) {
           [{ text: "OK", onPress: () => navigation.navigate("Buyurtmalar") }]
         );
       }
-    } else if (status === 428) {
-      // Birinchi buyurtma — telefon raqami talab qilinadi (rule 8, 2-bosqich).
-      const t = await prompt({
-        title: "Telefon raqami",
-        message: "Birinchi buyurtma uchun raqamingizni kiriting:",
-        placeholder: "+996 ...",
-        keyboardType: "phone-pad",
-        submitLabel: "Tasdiqlash",
-      });
-      if (t && t.trim()) await doCheckout(t.trim());
     } else {
       Alert.alert("Xatolik", data?.detail || "Buyurtma berilmadi.");
     }
   }
 
   async function checkout() {
+    if (!user) { navigation.navigate("Login"); return; }
+    if (!acceptedRules) return Alert.alert("Qoidalarni tasdiqlang", "Buyurtma berishdan oldin foydalanish qoidalarini o‘qib, rozilik bildiring.");
     if (!lines.length) return;
-    if (!manzil.trim()) return Alert.alert("Manzil", "Yetkazish manzilini kiriting.");
+    if (!singleStoreId) return Alert.alert("Bir do‘konni tanlang", "Hozircha bitta buyurtmada faqat bitta do‘kon mahsulotlarini rasmiylashtirish mumkin.");
+    if (!storeInfo) return Alert.alert("Kuting", "Do‘konning yetkazish ma’lumotlari yuklanmoqda.");
+    if (storeInfo?.turi !== "kafe" && !manzil.trim()) return Alert.alert("Manzil", "Yetkazish manzilini kiriting.");
+    if (storeInfo?.turi !== "kafe" && zones.length > 0 && !hududId) return Alert.alert("Hudud", "Yetkazish hududini tanlang.");
     setBusy(true);
     await doCheckout();
     setBusy(false);
@@ -166,18 +214,27 @@ export default function CartScreen({ navigation }: any) {
           })}
         </View>
 
-        {/* Manzil */}
+        {/* Cafe orders use the backend's pickup flow; shops use courier delivery. */}
+        {storeInfo?.turi === "kafe" ? (
+          <View style={styles.deliveryNote}><Ionicons name="restaurant-outline" size={18} color={colors.store}/><Text style={styles.deliveryNoteText}>Kafe buyurtmasi: olib ketish va 100% oldindan to‘lov. Kafe yopiq bo‘lsa buyurtma qabul qilinmaydi.</Text></View>
+        ) : <>
         <Text style={styles.label}>Yetkazish manzili</Text>
         <View style={styles.inputWrap}>
           <Ionicons name="location-outline" size={18} color={colors.textFaint} />
           <TextInput
             style={styles.input}
-            placeholder="Ko'cha, uy, orientir..."
+            placeholder="Ko‘cha, uy, orientir..."
             placeholderTextColor={colors.textFaint}
             value={manzil}
             onChangeText={setManzil}
           />
         </View>
+        <TouchableOpacity style={styles.locationBtn} onPress={useCurrentLocation} disabled={locationBusy}>
+          {locationBusy ? <Ionicons name="ellipsis-horizontal" size={17} color={colors.info}/> : <Ionicons name="navigate-outline" size={17} color={colors.info}/>}
+          <Text style={styles.locationText}>{locationBusy ? "Joylashuv aniqlanmoqda..." : coords ? "Joylashuv aniqlandi · qayta aniqlash" : "Joriy joylashuvni yuborish"}</Text>
+        </TouchableOpacity>
+        {zones.length > 0 && <><Text style={styles.label}>Yetkazish hududi va vaqti</Text>{zones.map(z=><TouchableOpacity key={z.id} style={[styles.zone, hududId===z.id&&styles.zoneOn]} onPress={()=>setHududId(z.id)}><View style={{flex:1}}><Text style={styles.zoneName}>{z.hudud_nomi}</Text><Text style={styles.zoneTime}>{z.vaqt_oraligi||z.boshlanish_soati||"Vaqt ko‘rsatilmagan"}</Text></View><Text style={styles.zonePrice}>{money(z.narx)} so‘m</Text><Ionicons name={hududId===z.id?"radio-button-on":"radio-button-off"} size={19} color={colors.brand}/></TouchableOpacity>)}</>}
+        </>}
 
         {/* Promo kod */}
         <Text style={styles.label}>Promo kod</Text>
@@ -223,6 +280,12 @@ export default function CartScreen({ navigation }: any) {
           </View>
         )}
 
+        <TouchableOpacity style={styles.rulesRow} onPress={()=>setAcceptedRules(v=>!v)}>
+          <Ionicons name={acceptedRules?"checkbox":"square-outline"} size={21} color={acceptedRules?colors.store:colors.textMuted}/>
+          <Text style={styles.rulesText}>Foydalanish qoidalariga roziman</Text>
+          <TouchableOpacity onPress={()=>navigation.navigate("Rules")}><Text style={styles.rulesLink}>O‘qish</Text></TouchableOpacity>
+        </TouchableOpacity>
+
         {/* Hisob-kitob */}
         <View style={styles.summary}>
           <View style={styles.sumRow}>
@@ -239,14 +302,16 @@ export default function CartScreen({ navigation }: any) {
               </Text>
             </View>
           )}
-          <View style={styles.sumRow}>
+          {storeInfo?.turi !== "kafe" && <View style={styles.sumRow}>
             <Text style={styles.sumLabel}>🚚 Yetkazish</Text>
-            <Text style={styles.sumVal}>{money(fee)} som</Text>
-          </View>
+            <Text style={styles.sumVal}>{money(fee)} so‘m</Text>
+          </View>}
           <View style={[styles.sumRow, styles.totalRow]}>
             <Text style={styles.totalT}>Jami</Text>
-            <Text style={styles.totalV}>{money(total)} som</Text>
+            <Text style={styles.totalV}>{money(total)} so‘m</Text>
           </View>
+          <View style={styles.sumRow}><Text style={[styles.sumLabel,{color:colors.brand,fontWeight:"800"}]}>Hozir to‘lanadi</Text><Text style={[styles.sumVal,{color:colors.brand,fontWeight:"900"}]}>{money(upfront)} so‘m</Text></View>
+          {remaining>0&&<View style={styles.sumRow}><Text style={styles.sumLabel}>Yetkazilganda qoldiq</Text><Text style={styles.sumVal}>{money(remaining)} so‘m</Text></View>}
         </View>
       </ScrollView>
 
@@ -271,6 +336,18 @@ export default function CartScreen({ navigation }: any) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bgSoft },
+  locationBtn:{flexDirection:"row",alignItems:"center",gap:8,paddingVertical:12},
+  locationText:{fontSize:12,fontWeight:"800",color:colors.info},
+  rulesRow:{flexDirection:"row",alignItems:"center",gap:8,marginTop:18,padding:12,backgroundColor:colors.bg,borderRadius:12,...border.hair},
+  rulesText:{flex:1,fontSize:12,fontWeight:"700",color:colors.text},
+  rulesLink:{fontSize:12,fontWeight:"900",color:colors.brand},
+  deliveryNote:{flexDirection:"row",gap:10,alignItems:"center",backgroundColor:colors.storeSoft,padding:13,borderRadius:12,marginTop:18},
+  deliveryNoteText:{flex:1,color:colors.store,fontSize:12,fontWeight:"700",lineHeight:18},
+  zone:{flexDirection:"row",alignItems:"center",gap:10,backgroundColor:colors.bg,borderRadius:12,padding:13,marginBottom:8,...border.hair},
+  zoneOn:{borderColor:colors.brand,borderWidth:1.5},
+  zoneName:{fontSize:13,fontWeight:"800",color:colors.text},
+  zoneTime:{fontSize:11,color:colors.textMuted,marginTop:3},
+  zonePrice:{fontSize:12,fontWeight:"900",color:colors.brand},
   empty: {
     flex: 1, alignItems: "center", justifyContent: "center", gap: 10,
     backgroundColor: colors.bgSoft, paddingHorizontal: spacing.xl,

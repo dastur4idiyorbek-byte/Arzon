@@ -12,7 +12,7 @@ import {
   Animated, Share, Dimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { money } from "../api";
+import { api, money } from "../api";
 import { colors, radius, spacing, font, shadow, tracking } from "../theme";
 import { Glass, ChegirmaTaymer } from "../ui/Glass";
 import { Product, effPrice, rasmlar, nisbat } from "../types";
@@ -33,7 +33,10 @@ export default function ProductScreen({ route, navigation }: any) {
   const suratlar = rasmlar(p);
   const nisbatSoni = nisbat(p);
   const [joriy, setJoriy] = useState(0);
+  const [storeInfo, setStoreInfo] = useState<any>(null);
+  useEffect(() => { api<any>(`/api/stores/${p.store_id}`).then(r => { if (r.ok) setStoreInfo(r.data); }); }, [p.store_id]);
   const sotuv = effPrice(p);
+  const unavailable = !!p.tugadi || !!p.stop_list || !!p.sotish_toxtatilgan || (storeInfo?.turi === "kafe" && storeInfo?.ochiq === false);
   const chegirma = !!p.skidka_foizi && p.skidka_foizi > 0;
 
   function tanlovOk() {
@@ -147,6 +150,13 @@ export default function ProductScreen({ route, navigation }: any) {
             </View>
           )}
           <Text style={styles.name}>{p.nomi}</Text>
+          {!!p.holat_turi && <View style={styles.metaPill}><Text style={styles.metaPillText}>Holati: {p.holat_turi === "yangi" ? "Yangi" : p.holat_turi === "ishlatilgan" ? "Ishlatilgan" : "Nuqsonli"}</Text></View>}
+          {!!p.holat_izohi && <Text style={styles.desc}>{p.holat_izohi}</Text>}
+          {!!p.porsiya && <Text style={styles.mealMeta}>Porsiya: {p.porsiya}</Text>}
+          {!!p.tayyorlanish_daq && <Text style={styles.mealMeta}>Tayyorlanish vaqti: {p.tayyorlanish_daq} daqiqa</Text>}
+          {p.stop_list && <Text style={styles.unavailableText}>Tugadi</Text>}
+          {p.sotish_toxtatilgan && <Text style={styles.unavailableText}>Hozircha sotish to‘xtatilgan</Text>}
+          {storeInfo?.turi === "kafe" && storeInfo?.ochiq === false && <Text style={styles.unavailableText}>Kafe hozir yopiq</Text>}
 
           <View style={styles.priceRow}>
             <Text style={styles.priceB}>{money(sotuv)}</Text>
@@ -192,9 +202,9 @@ export default function ProductScreen({ route, navigation }: any) {
 
       {/* Doimiy amal paneli */}
       <View style={styles.bar}>
-        {p.tugadi ? (
+        {unavailable ? (
           <View style={[styles.buy, styles.disabled]}>
-            <Text style={styles.buyText}>Tugadi</Text>
+            <Text style={styles.buyText}>{p.sotish_toxtatilgan ? "Hozircha sotish to‘xtatilgan" : p.stop_list || p.tugadi ? "Tugadi" : "Kafe yopiq"}</Text>
           </View>
         ) : (
           <>
@@ -240,6 +250,10 @@ function Toast({ text, onHide }: { text: string | null; onHide: () => void }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bgSoft },
+  metaPill: { alignSelf:"flex-start", backgroundColor:colors.secondaryBg, borderRadius:99, paddingHorizontal:11, paddingVertical:6, marginTop:10 },
+  metaPillText: { fontSize:11, fontWeight:"800", color:colors.textMuted },
+  mealMeta: { fontSize:12, color:colors.store, fontWeight:"700", marginTop:6 },
+  unavailableText: { fontSize:12, color:colors.sale, fontWeight:"900", marginTop:8 },
 
   imgWrap: {
     width: EKRAN, backgroundColor: colors.secondaryBg,

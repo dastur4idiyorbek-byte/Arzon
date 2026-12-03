@@ -6,7 +6,7 @@
  * chek rasmini SHU buyurtmaga yuklaydi -> Moliya tasdiqlaydi -> buyurtma
  * do'konga ketadi.
  *
- * Backend: GET /api/tolov-usullari, POST /api/orders/{id}/chek (multipart).
+ * Backend: GET /api/orders/{id}/tolov-usullari, POST /api/orders/{id}/chek (multipart).
  */
 import React, { useCallback, useState } from "react";
 import {
@@ -22,9 +22,10 @@ import { toliqUrl } from "../types";
 import { Loader } from "./panels/PanelUI";
 
 type Usul = {
-  id: number; turi: string; nomi: string; qiymat: string;
-  egasi: string | null; qr_rasm_url: string | null; izoh: string | null;
+  id?: number; turi: string; nomi: string; qiymat: string;
+  egasi?: string | null; qr_rasm_url?: string | null;
 };
+type PaymentResponse = { oldindan_summa: number; tolov_usullari: Usul[] };
 
 /** To'lov turiga mos ikonka — mijoz ro'yxatdan darhol tanib olsin. */
 function usulIcon(turi: string): keyof typeof Ionicons.glyphMap {
@@ -47,12 +48,12 @@ export default function OrderPaymentScreen({ route, navigation }: any) {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const { ok, data } = await api<Usul[]>("/api/tolov-usullari");
-    const list = ok && Array.isArray(data) ? data : [];
+    const { ok, data } = await api<PaymentResponse>(`/api/orders/${orderId}/tolov-usullari`);
+    const list = ok && Array.isArray(data?.tolov_usullari) ? data.tolov_usullari : [];
     setUsullar(list);
-    setTanlangan((c) => c ?? (list[0]?.id ?? null));
+    setTanlangan((c) => c ?? (list.length ? 0 : null));
     setLoading(false);
-  }, []);
+  }, [orderId]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   async function nusxa(matn: string) {
@@ -83,7 +84,6 @@ export default function OrderPaymentScreen({ route, navigation }: any) {
 
     // multipart/form-data — api() JSON yuboradi, shuning uchun to'g'ridan fetch.
     const fd = new FormData();
-    if (tanlangan) fd.append("tolov_usuli_id", String(tanlangan));
     fd.append("chek", {
       uri: chek.uri,
       name: chek.fileName || "chek.jpg",
@@ -117,7 +117,7 @@ export default function OrderPaymentScreen({ route, navigation }: any) {
 
   if (loading) return <Loader />;
 
-  const u = usullar.find((x) => x.id === tanlangan);
+  const u = tanlangan !== null ? usullar[tanlangan] : undefined;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.lg, paddingBottom: 40 }}>
@@ -141,12 +141,12 @@ export default function OrderPaymentScreen({ route, navigation }: any) {
         </View>
       ) : (
         <View style={styles.usullar}>
-          {usullar.map((x) => {
-            const faol = x.id === tanlangan;
+          {usullar.map((x, index) => {
+            const faol = index === tanlangan;
             return (
               <TouchableOpacity
-                key={x.id}
-                onPress={() => setTanlangan(x.id)}
+                key={`${x.turi}-${x.nomi}-${index}`}
+                onPress={() => setTanlangan(index)}
                 style={[styles.usul, faol && styles.usulOn]}
                 activeOpacity={0.85}
               >

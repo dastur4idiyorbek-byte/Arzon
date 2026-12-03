@@ -14,7 +14,7 @@ import {
   RefreshControl, Animated, ScrollView,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { api, money } from "../api";
+import { api, money, API_URL } from "../api";
 import { colors, radius, spacing, font, shadow, tracking , border } from "../theme";
 import { SkeletonCatalog } from "../ui/Skeleton";
 import { Press } from "../ui/Press";
@@ -32,14 +32,19 @@ function juftla(list: Product[]): (Product | null)[] {
 export default function CatalogScreen({ navigation }: any) {
   const { add, count } = useCart();
   const [all, setAll] = useState<Product[]>([]);
+  const [proStores, setProStores] = useState<any[]>([]);
+  const [condition, setCondition] = useState<string>(HAMMASI);
   const [q, setQ] = useState("");
   const [dokon, setDokon] = useState<string>(HAMMASI);
+  const [category, setCategory] = useState<string>(HAMMASI);
+  const [priceSort, setPriceSort] = useState<"none"|"asc"|"desc">("none");
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const { ok, data } = await api<Product[]>("/api/products");
-    setAll(ok && Array.isArray(data) ? data : []);
+    const [products, stores] = await Promise.all([api<Product[]>("/api/products"), api<any[]>("/api/stores")]);
+    setAll(products.ok && Array.isArray(products.data) ? products.data : []);
+    setProStores(stores.ok && Array.isArray(stores.data) ? stores.data.filter((s:any) => s.tarif_turi === "pro") : []);
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -51,11 +56,14 @@ export default function CatalogScreen({ navigation }: any) {
     return Array.from(s);
   }, [all]);
 
+  const categories = Array.from(new Set(all.map(p => p.kategoriya).filter(Boolean))) as string[];
   const list = all.filter((p) => {
     const nomMos = !q || p.nomi.toLowerCase().includes(q.toLowerCase());
     const dokonMos = dokon === HAMMASI || p.store_nomi === dokon;
-    return nomMos && dokonMos;
-  });
+    const catMos = category === HAMMASI || p.kategoriya === category;
+    const conditionMos = condition === HAMMASI || p.holat_turi === condition;
+    return nomMos && dokonMos && catMos && conditionMos;
+  }).sort((a,b) => priceSort === "asc" ? effPrice(a)-effPrice(b) : priceSort === "desc" ? effPrice(b)-effPrice(a) : 0);
 
   function qoshildi(p: Product) {
     add(p, null, null);
@@ -82,10 +90,10 @@ export default function CatalogScreen({ navigation }: any) {
               <Text style={styles.saleText}>−{p.skidka_foizi}%</Text>
             </View>
           )}
-          {!!p.tugadi && (
+          {!!(p.tugadi || p.stop_list || p.sotish_toxtatilgan) && (
             <View style={styles.tugadiQoplama}>
               <View style={styles.tugadiPill}>
-                <Text style={styles.tugadiText}>Tugadi</Text>
+                <Text style={styles.tugadiText}>{p.sotish_toxtatilgan ? "Sotish to‘xtatilgan" : "Tugadi"}</Text>
               </View>
             </View>
           )}
@@ -121,8 +129,8 @@ export default function CatalogScreen({ navigation }: any) {
           )}
 
           <TouchableOpacity
-            style={[styles.addBtn, p.tugadi && styles.disabled]}
-            disabled={!!p.tugadi}
+            style={[styles.addBtn, (p.tugadi || p.stop_list || p.sotish_toxtatilgan) && styles.disabled]}
+            disabled={!!p.tugadi || !!p.stop_list || !!p.sotish_toxtatilgan}
             activeOpacity={0.85}
             onPress={() =>
               p.olcham || p.rang
@@ -160,6 +168,20 @@ export default function CatalogScreen({ navigation }: any) {
           </View>
         </Press>
       </View>
+
+      {proStores.length > 0 && (
+        <View style={styles.proSection}>
+          <View style={styles.proHeading}><Text style={styles.proTitle}>Pro do‘konlar</Text><Text style={styles.proHint}>Tanlangan sotuvchilar</Text></View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.proList}>
+            {proStores.map((store:any) => (
+              <TouchableOpacity key={store.id} style={styles.proStore} onPress={() => navigation.navigate("Store", { storeId: store.id })}>
+                {store.logo ? <Image source={{uri:store.logo.startsWith("http")?store.logo:API_URL+store.logo}} style={styles.proImage}/> : <View style={styles.proPlaceholder}><Ionicons name="storefront" size={22} color={colors.brand}/></View>}
+                <Text style={styles.proName} numberOfLines={1}>{store.nomi}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
 
       {/* Qidiruv */}
       <View style={styles.searchWrap}>
@@ -205,6 +227,27 @@ export default function CatalogScreen({ navigation }: any) {
           </ScrollView>
         </View>
       )}
+
+      {categories.length > 0 && (
+        <View style={styles.chipHost}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipWrap}>
+            {[HAMMASI, ...categories].map(c => <TouchableOpacity key={c} onPress={() => setCategory(c)} style={[styles.chip, category===c&&styles.chipOn]}>
+              <Text style={[styles.chipText,category===c&&styles.chipTextOn]}>{c===HAMMASI?"Barcha kategoriyalar":c}</Text>
+            </TouchableOpacity>)}
+            <TouchableOpacity onPress={() => setPriceSort(v => v==="none"?"asc":v==="asc"?"desc":"none")} style={[styles.chip,priceSort!=="none"&&styles.chipOn]}>
+              <Text style={[styles.chipText,priceSort!=="none"&&styles.chipTextOn]}>{priceSort==="asc"?"Narx ↑":priceSort==="desc"?"Narx ↓":"Narx bo‘yicha"}</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
+      )}
+
+      <View style={styles.chipHost}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipWrap}>
+          {[HAMMASI,"yangi","ishlatilgan","nuqsonli"].map(c => <TouchableOpacity key={c} onPress={()=>setCondition(c)} style={[styles.chip,condition===c&&styles.chipOn]}>
+            <Text style={[styles.chipText,condition===c&&styles.chipTextOn]}>{c===HAMMASI?"Barcha holatlar":c==="yangi"?"Yangi":c==="ishlatilgan"?"Ishlatilgan":"Nuqsonli"}</Text>
+          </TouchableOpacity>)}
+        </ScrollView>
+      </View>
 
       {loading ? (
         <SkeletonCatalog soni={6} />
@@ -270,6 +313,15 @@ function Toast({ text, onHide }: { text: string | null; onHide: () => void }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bgSoft },
+  proSection:{backgroundColor:colors.bg,paddingTop:10,paddingBottom:4},
+  proHeading:{paddingHorizontal:spacing.lg,flexDirection:"row",alignItems:"baseline",gap:8},
+  proTitle:{fontSize:14,fontWeight:"900",color:colors.text},
+  proHint:{fontSize:10,color:colors.textFaint},
+  proList:{paddingHorizontal:spacing.lg,paddingVertical:10,gap:12},
+  proStore:{width:70,alignItems:"center"},
+  proImage:{width:58,height:58,borderRadius:16,backgroundColor:colors.secondaryBg},
+  proPlaceholder:{width:58,height:58,borderRadius:16,backgroundColor:colors.brandSoft,alignItems:"center",justifyContent:"center"},
+  proName:{fontSize:10,fontWeight:"800",color:colors.text,marginTop:6,maxWidth:70},
 
   header: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",

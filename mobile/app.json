@@ -13,8 +13,12 @@
       "resizeMode": "contain",
       "backgroundColor": "#FFFFFF"
     },
-    "assetBundlePatterns": ["**/*"],
-    "runtimeVersion": { "policy": "appVersion" },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "updates": {
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
@@ -33,6 +37,12 @@
         {
           "photosPermission": "Chek rasmini tanlash uchun galereyaga ruxsat kerak.",
           "cameraPermission": "Chekni suratga olish uchun kameraga ruxsat kerak."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Yetkazib berish manzilini aniqlash uchun joylashuvga ruxsat kerak."
         }
       ]
     ],

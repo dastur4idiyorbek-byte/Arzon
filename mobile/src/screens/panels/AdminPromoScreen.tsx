@@ -4,21 +4,26 @@
  * Mijoz savatda kodni kiritsa, shu do'kon mahsulotlariga chegirma tushadi.
  * Kod + foiz + muddat belgilanadi; muddat qo'yilsa mijozda taymer ko'rinadi.
  */
-import React, { useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../../api";
-import { colors, radius, spacing, font, shadow } from "../../theme";
+import { colors, radius, spacing, font, shadow, border } from "../../theme";
 import { Btn } from "./PanelUI";
 
 const MUDDATLAR: [string, number | null][] = [
   ["1 kun", 1], ["3 kun", 3], ["1 hafta", 7], ["1 oy", 30], ["Muddatsiz", null],
 ];
 
+type Promo = { id:number; kod:string; chegirma_foizi:number; muddat:string|null };
 export default function AdminPromoScreen({ route, navigation }: any) {
   const { storeId, storeNomi } = route.params;
+  const [rows,setRows]=useState<Promo[]>([]);
+  const load=useCallback(async()=>{const r=await api<Promo[]>(`/api/admin/stores/${storeId}/promo`);if(r.ok)setRows(r.data||[]);},[storeId]);
+  useFocusEffect(useCallback(()=>{load();},[load]));
   const [kod, setKod] = useState("");
   const [foiz, setFoiz] = useState("10");
   const [kun, setKun] = useState<number | null>(7);
@@ -131,6 +136,9 @@ export default function AdminPromoScreen({ route, navigation }: any) {
         </Text>
       )}
 
+      <Text style={styles.label}>Mavjud promo kodlar</Text>
+      {rows.length===0?<Text style={styles.hint}>Hozircha promo kodlar yo‘q.</Text>:rows.map(p=><View key={p.id} style={styles.promoItem}><View style={{flex:1}}><Text style={styles.promoCode}>{p.kod} · {p.chegirma_foizi}%</Text><Text style={styles.hint}>{p.muddat?`Muddat: ${new Date(p.muddat).toLocaleDateString()}`:"Muddatsiz"}</Text></View><TouchableOpacity onPress={async()=>{const r=await api(`/api/admin/promo/${p.id}`,{method:"DELETE"});if(r.ok)load();else Alert.alert("Xatolik",(r.data as any)?.detail||"O‘chirilmadi.");}}><Ionicons name="trash-outline" size={19} color={colors.sale}/></TouchableOpacity></View>)}
+
       <Btn
         label={busy ? "Yaratilmoqda..." : "Promo kod yaratish"}
         onPress={yarat}
@@ -142,6 +150,8 @@ export default function AdminPromoScreen({ route, navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  promoItem:{backgroundColor:colors.bg,borderRadius:12,padding:12,marginBottom:8,flexDirection:"row",alignItems:"center",...border.hair},
+  promoCode:{fontSize:14,fontWeight:"900",color:colors.text},
   izohKarta: {
     flexDirection: "row", gap: 12, alignItems: "flex-start",
     backgroundColor: colors.brandSoft, borderRadius: radius.md, padding: 14,

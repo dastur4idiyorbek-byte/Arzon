@@ -1,134 +1,123 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform, Image,
+  View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert, Image, ActivityIndicator, Linking,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { api, xatoMatni } from "../api";
-import { colors, radius, spacing, font, shadow } from "../theme";
-import { useAuth, AuthUser } from "../auth/AuthContext";
+import { colors, radius, spacing, font, shadow, border } from "../theme";
+import { useAuth } from "../auth/AuthContext";
 
-type AuthResp = { token: string; user: AuthUser; roles: string[] };
+type StartResp = { token: string; bot_url: string; muddat_soniya: number };
+type PollResp = { holat: "kutilmoqda" | "tasdiqlandi"; token?: string; user?: AuthUser; roles?: string[] };
 
-export default function LoginScreen() {
+export default function LoginScreen({ navigation }: any) {
   const { signInWithToken } = useAuth();
-  const [mode, setMode] = useState<"login" | "register">("login");
-  const [email, setEmail] = useState("");
-  const [parol, setParol] = useState("");
-  const [ism, setIsm] = useState("");
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [remaining, setRemaining] = useState(0);
+  const active = useRef(true);
 
-  async function submitEmail() {
-    if (!email.trim() || parol.length < 6) {
-      Alert.alert("Diqqat", "Email va kamida 6 belgili parol kiriting.");
-      return;
-    }
+  useEffect(() => () => { active.current = false; }, []);
+
+  async function startTelegram() {
+    if (busy) return;
     setBusy(true);
-    const path = mode === "register" ? "/api/auth/register" : "/api/auth/login";
-    const body = mode === "register"
-      ? { email: email.trim(), parol, ism: ism.trim() || undefined }
-      : { email: email.trim(), parol };
-    const { ok, status, data } = await api<AuthResp>(path, { method: "POST", body });
-    setBusy(false);
-    if (ok && data) {
-      await signInWithToken(data.token, data.user, data.roles);
-    } else {
-      Alert.alert("Kirib bo'lmadi", xatoMatni(status, data));
-    }
-  }
-
-  async function forgot() {
-    if (!email.trim()) {
-      Alert.alert("Email kiriting", "Parolni tiklash uchun avval email kiriting.");
+    const started = await api<StartResp>("/api/auth/telegram/start", { method: "POST" });
+    if (!started.ok || !started.data?.token || !started.data.bot_url) {
+      setBusy(false);
+      Alert.alert("Telegramga ulanish", xatoMatni(started.status, started.data));
       return;
     }
-    const { ok } = await api("/api/auth/forgot", { method: "POST", body: { email: email.trim() } });
-    Alert.alert(ok ? "Yuborildi" : "Xatolik",
-      ok ? "Agar email ro'yxatdan o'tган bo'lsa, tiklash yo'riqnomasi yuboriladi."
-         : "Qayta urinib ko'ring.");
-  }
-
-  function socialSoon(nomi: string) {
-    Alert.alert(nomi, `${nomi} bilan kirish 6-bosqich (build) sozlashida yoqiladi.`);
+    try {
+      await Linking.openURL(started.data.bot_url);
+    } catch {
+      setBusy(false);
+      Alert.alert("Telegram ochilmadi", "Telegram ilovasi yoki brauzer mavjudligini tekshiring.");
+      return;
+    }
+    setBusy(false);
+    setWaiting(true);
+    const deadline = Date.now() + Math.max(30, started.data.muddat_soniya || 120) * 1000;
+    while (active.current && Date.now() < deadline) {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRemaining(left);
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      if (!active.current) return;
+      const result = await api<PollResp>("/api/auth/telegram/poll", {
+        method: "POST", body: { token: started.data!.token },
+      });
+      if (result.ok && result.data?.holat === "tasdiqlandi" && result.data.token && result.data.user) {
+        await signInWithToken(result.data.token, result.data.user, result.data.roles || []);
+        setWaiting(false);
+        navigation?.goBack?.();
+        return;
+      }
+      if (result.status === 410) break;
+      if (result.status !== 0 && !result.ok && result.status !== 429) {
+        setWaiting(false);
+        Alert.alert("Kirish xatosi", xatoMatni(result.status, result.data));
+        return;
+      }
+    }
+    if (active.current) {
+      setWaiting(false);
+      Alert.alert("Havola muddati tugadi", "Telegram botda tasdiqlash tugamadi. Qaytadan urinib ko'ring.");
+    }
   }
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Image source={require("../../assets/icon.png")} style={styles.logoImg} />
-      <Text style={styles.logo}>ARZON</Text>
-      <Text style={styles.sub}>Arzon narx · Sifatli mahsulot · Tez yetkazish</Text>
-
-      <View style={styles.tabs}>
-        <TouchableOpacity onPress={() => setMode("login")} style={[styles.tab, mode === "login" && styles.tabOn]}>
-          <Text style={[styles.tabText, mode === "login" && styles.tabTextOn]}>Kirish</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => setMode("register")} style={[styles.tab, mode === "register" && styles.tabOn]}>
-          <Text style={[styles.tabText, mode === "register" && styles.tabTextOn]}>Ro'yxatdan o'tish</Text>
-        </TouchableOpacity>
+      <View style={styles.hero}>
+        <Image source={require("../../assets/icon.png")} style={styles.logoImg} />
+        <Text style={styles.logo}>ARZON</Text>
+        <Text style={styles.sub}>Xarid qilishning qulay va ishonchli usuli</Text>
       </View>
-
-      {mode === "register" && (
-        <TextInput style={styles.input} placeholder="Ismingiz" placeholderTextColor={colors.textFaint} value={ism} onChangeText={setIsm} />
-      )}
-      <TextInput
-        style={styles.input} placeholderTextColor={colors.textFaint} placeholder="Email" autoCapitalize="none" keyboardType="email-address"
-        value={email} onChangeText={setEmail}
-      />
-      <TextInput
-        style={styles.input} placeholderTextColor={colors.textFaint} placeholder="Parol" secureTextEntry value={parol} onChangeText={setParol}
-      />
-
-      <TouchableOpacity style={styles.primary} onPress={submitEmail} disabled={busy}>
-        <Text style={styles.primaryText}>
-          {busy ? "..." : mode === "register" ? "Ro'yxatdan o'tish" : "Kirish"}
+      <View style={styles.card}>
+        <View style={styles.telegramIcon}><Ionicons name="paper-plane" size={28} color="#fff" /></View>
+        <Text style={styles.title}>Telegram orqali kirish</Text>
+        <Text style={styles.description}>
+          Tugmani bosing, ARZON botiga o‘ting va kirishni tasdiqlang. Tasdiqlangandan so‘ng ilova avtomatik ochiladi.
         </Text>
-      </TouchableOpacity>
-
-      {mode === "login" && (
-        <TouchableOpacity onPress={forgot}>
-          <Text style={styles.forgot}>Parolni unutdingizmi?</Text>
+        <TouchableOpacity style={[styles.primary, (busy || waiting) && styles.disabled]} onPress={startTelegram} disabled={busy || waiting}>
+          {busy ? <ActivityIndicator color="#fff" /> : <Ionicons name="logo-telegram" color="#fff" size={20} />}
+          <Text style={styles.primaryText}>{busy ? "Ulanmoqda..." : "Telegram bilan davom etish"}</Text>
         </TouchableOpacity>
-      )}
-
-      <View style={styles.orRow}>
-        <View style={styles.line} /><Text style={styles.or}>yoki</Text><View style={styles.line} />
+        {waiting && (
+          <View style={styles.waiting}>
+            <ActivityIndicator color={colors.brand} />
+            <View style={{flex:1}}>
+              <Text style={styles.waitTitle}>Tasdiqlash kutilmoqda</Text>
+              <Text style={styles.waitText}>Botda tasdiqlang. Havola {remaining} soniyada eskiradi.</Text>
+            </View>
+          </View>
+        )}
       </View>
-
-      <TouchableOpacity style={styles.social} onPress={() => socialSoon("Google")}>
-        <Text style={styles.socialText}>  Google bilan kirish</Text>
+      <TouchableOpacity style={styles.guest} onPress={() => navigation?.goBack?.()}>
+        <Text style={styles.guestText}>Hozircha mehmon sifatida davom etish</Text>
+        <Ionicons name="arrow-forward" size={17} color={colors.textMuted} />
       </TouchableOpacity>
-      {Platform.OS === "ios" && (
-        <TouchableOpacity style={[styles.social, styles.apple]} onPress={() => socialSoon("Apple")}>
-          <Text style={[styles.socialText, { color: "#fff" }]}>  Apple bilan kirish</Text>
-        </TouchableOpacity>
-      )}
+      <Text style={styles.foot}>Hisobingiz xavfsizligi Telegram orqali tasdiqlanadi.</Text>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flexGrow: 1, backgroundColor: colors.bgSoft, padding: spacing.xl, justifyContent: "center" },
-  logoImg: { width: 88, height: 88, borderRadius: radius.xl, alignSelf: "center", marginBottom: spacing.md },
-  logo: { fontSize: 32, fontWeight: "900", color: colors.brand, textAlign: "center", letterSpacing: 2 },
-  sub: { textAlign: "center", color: colors.textMuted, marginBottom: spacing.xl, fontSize: font.small },
-  tabs: { flexDirection: "row", backgroundColor: colors.secondaryBg, borderRadius: radius.md, padding: 4, marginBottom: spacing.lg },
-  tab: { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: radius.sm },
-  tabOn: { backgroundColor: colors.bg },
-  tabText: { color: colors.textMuted, fontWeight: "700" },
-  tabTextOn: { color: colors.brand },
-  input: {
-    backgroundColor: colors.bg, borderRadius: radius.md, paddingHorizontal: 16,
-    height: 52, fontSize: font.body, marginBottom: spacing.md, color: colors.text,
-    ...shadow.sm,
-  },
-  primary: { backgroundColor: colors.brand, borderRadius: radius.md, paddingVertical: 16, alignItems: "center", marginTop: 4, ...shadow.md },
+  hero: { alignItems: "center", marginBottom: spacing.xl },
+  logoImg: { width: 82, height: 82, borderRadius: radius.xl, marginBottom: 10 },
+  logo: { fontSize: 32, fontWeight: "900", color: colors.brand, letterSpacing: 2 },
+  sub: { textAlign: "center", color: colors.textMuted, marginTop: 5, fontSize: font.small },
+  card: { backgroundColor: colors.bg, borderRadius: 24, padding: spacing.xl, alignItems: "center", ...border.hair, ...shadow.md },
+  telegramIcon: { width: 58, height: 58, borderRadius: 20, backgroundColor: "#229ED9", alignItems: "center", justifyContent: "center", marginBottom: 15 },
+  title: { fontSize: 21, fontWeight: "900", color: colors.text },
+  description: { color: colors.textMuted, textAlign: "center", lineHeight: 21, marginTop: 9, marginBottom: 20 },
+  primary: { width: "100%", minHeight: 52, backgroundColor: "#229ED9", borderRadius: 15, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10, ...shadow.sm },
   primaryText: { color: "#fff", fontWeight: "800", fontSize: 15 },
-  forgot: { color: colors.brand, textAlign: "center", marginTop: spacing.md, fontWeight: "600" },
-  orRow: { flexDirection: "row", alignItems: "center", marginVertical: spacing.lg, gap: 10 },
-  line: { flex: 1, height: 1, backgroundColor: colors.line },
-  or: { color: colors.textMuted },
-  social: {
-    backgroundColor: colors.bg, borderRadius: radius.md, paddingVertical: 15,
-    alignItems: "center", marginBottom: spacing.md, ...shadow.sm,
-  },
-  apple: { backgroundColor: "#000", borderColor: "#000" },
-  socialText: { fontWeight: "700", color: colors.text },
+  disabled: { opacity: 0.65 },
+  waiting: { flexDirection: "row", gap: 12, alignItems: "center", marginTop: 18, backgroundColor: colors.brandSoft, borderRadius: 14, padding: 13, width: "100%" },
+  waitTitle: { color: colors.text, fontWeight: "800" },
+  waitText: { color: colors.textMuted, fontSize: 12, marginTop: 3 },
+  guest: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 7, paddingVertical: 20 },
+  guestText: { color: colors.textMuted, fontWeight: "700" },
+  foot: { color: colors.textFaint, fontSize: 11, textAlign: "center" },
 });

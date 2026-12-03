@@ -20,6 +20,13 @@ export type Product = {
   rasm_nisbati?: string | null;
   /** Omborda qolgan dona (null = cheksiz). */
   miqdor?: number | null;
+  kategoriya?: string | null;
+  holat_turi?: string | null;
+  holat_izohi?: string | null;
+  porsiya?: string | null;
+  tayyorlanish_daq?: number | null;
+  stop_list?: boolean;
+  sotish_toxtatilgan?: boolean;
 };
 
 export type CartLine = {
@@ -39,6 +46,9 @@ export type Order = {
   id: number;
   kod: string;
   jami_narx: number;
+  oldindan_summa?: number;
+  qoldiq_summa?: number;
+  qaytarilgan_summa?: number;
   holat: string;
   mahsulotlar: any[];
   yetkazish_turi?: string;

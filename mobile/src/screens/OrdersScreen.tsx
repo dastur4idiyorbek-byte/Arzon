@@ -2,10 +2,12 @@ import React, { useCallback, useState } from "react";
 import { View, Text, StyleSheet, FlatList, RefreshControl, TouchableOpacity, Linking } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import { useAuth } from "../auth/AuthContext";
 import { api, money } from "../api";
 import { colors, radius, spacing, font, shadow, tracking , border } from "../theme";
 import { Order } from "../types";
 import { Loader } from "./panels/PanelUI";
+import { usePrompt } from "../ui/Prompt";
 
 const HOLAT: Record<string, { t: string; c: string; bg: string; icon: keyof typeof Ionicons.glyphMap }> = {
   tolov_kutilmoqda: { t: "To'lov kutilmoqda", c: colors.gold, bg: "rgba(184,134,11,0.10)", icon: "wallet-outline" },
@@ -13,25 +15,39 @@ const HOLAT: Record<string, { t: string; c: string; bg: string; icon: keyof type
   tayyorlanmoqda: { t: "Tayyorlanmoqda", c: colors.warn, bg: colors.brandSoft, icon: "cube-outline" },
   yolda: { t: "Yo'lda", c: colors.brand, bg: colors.brandSoft, icon: "bicycle-outline" },
   topshirildi: { t: "Topshirildi", c: colors.store, bg: colors.storeSoft, icon: "checkmark-circle-outline" },
-  bekor_qilindi: { t: "Bekor qilindi", c: colors.sale, bg: colors.saleSoft, icon: "close-circle-outline" },
+  bekor_qilindi: { t: "Yopilgan", c: colors.sale, bg: colors.saleSoft, icon: "close-circle-outline" },
+  mijoz_rad_etdi: { t: "Mijoz rad etdi", c: colors.sale, bg: colors.saleSoft, icon: "alert-circle-outline" },
 };
 
 // Buyurtma qaysi bosqichda ekanini ko'rsatuvchi yo'lak.
 const BOSQICH = ["yangi", "tayyorlanmoqda", "yolda", "topshirildi"];
 
 export default function OrdersScreen({ navigation }: any) {
+  const { user } = useAuth();
+  const prompt = usePrompt();
   const [rows, setRows] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    if (!user) { setRows([]); setLoading(false); return; }
     const { ok, data } = await api<Order[]>("/api/orders");
     setRows(ok && Array.isArray(data) ? data : []);
     setLoading(false);
-  }, []);
+  }, [user]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   if (loading) return <Loader />;
+  if (!user) return (
+    <View style={styles.empty}>
+      <Ionicons name="receipt-outline" size={42} color={colors.textFaint} />
+      <Text style={styles.emptyTitle}>Buyurtmalarni ko‘rish uchun kiring</Text>
+      <Text style={styles.emptyHint}>Telegram orqali kirganingizdan so‘ng barcha buyurtmalaringiz shu yerda ko‘rinadi.</Text>
+      <TouchableOpacity style={styles.tolovBtn} onPress={() => navigation.navigate("Login")}>
+        <Text style={styles.tolovBtnText}>Telegram orqali kirish</Text>
+      </TouchableOpacity>
+    </View>
+  );
 
   return (
     <FlatList
@@ -56,7 +72,7 @@ export default function OrdersScreen({ navigation }: any) {
         const bekor = o.holat === "bekor_qilindi";
         // Balanssiz to'lov: chek yuklanmagan bo'lsa mijoz shu yerdan yuklaydi.
         const tolovKutmoqda = o.holat === "tolov_kutilmoqda";
-        const chekBor = !!o.chek_rasm_url;
+        const chekBor = false; // API order-list response does not expose receipt URL; payment screen remains available for retry.
         return (
           <View style={styles.card}>
             {/* Yuqori qator: holat */}
@@ -81,16 +97,14 @@ export default function OrdersScreen({ navigation }: any) {
             {tolovKutmoqda && (
               <View style={styles.tolov}>
                 <Text style={styles.tolovMatn}>
-                  {chekBor
-                    ? "Chek yuborildi. Moliya tekshirmoqda — tasdiqlangach buyurtma kodingiz shu yerda paydo bo'ladi."
-                    : "Avval to'lovni amalga oshirib, chek rasmini yuklang. Chek tasdiqlangach buyurtma kodi beriladi va buyurtma do'konga yuboriladi."}
+                  "Avval ko‘rsatilgan oldindan to‘lovni amalga oshirib, chek rasmini yuklang. Chek tasdiqlangach buyurtma kodi ochiladi va buyurtma do‘konga yuboriladi."
                 </Text>
                 <TouchableOpacity
                   style={[styles.tolovBtn, chekBor && styles.tolovBtnGhost]}
                   activeOpacity={0.85}
                   onPress={() =>
                     navigation.navigate("OrderPayment", {
-                      orderId: o.id, kod: o.kod, summa: o.jami_narx,
+                      orderId: o.id, kod: o.kod, summa: o.oldindan_summa ?? o.jami_narx,
                     })
                   }
                 >
@@ -100,7 +114,7 @@ export default function OrdersScreen({ navigation }: any) {
                     color={chekBor ? colors.brand : "#fff"}
                   />
                   <Text style={[styles.tolovBtnText, chekBor && { color: colors.brand }]}>
-                    {chekBor ? "Chekni almashtirish" : "To'lash va chek yuklash"}
+                    {"To‘lash va chek yuklash"}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -151,8 +165,10 @@ export default function OrdersScreen({ navigation }: any) {
 
             <View style={styles.totalRow}>
               <Text style={styles.totalLabel}>Jami</Text>
-              <Text style={styles.total}>{money(o.jami_narx)} som</Text>
+              <Text style={styles.total}>{money(o.jami_narx)} so‘m</Text>
             </View>
+            {!!o.oldindan_summa && <View style={styles.paymentInfo}><Text style={styles.paymentText}>Oldindan to‘langan: {money(o.oldindan_summa)} so‘m</Text>{!!o.qoldiq_summa&&<Text style={styles.paymentText}>Qoldiq: {money(o.qoldiq_summa)} so‘m</Text>}{!!o.qaytarilgan_summa&&<Text style={[styles.paymentText,{color:colors.store}]}>Qaytarilgan: {money(o.qaytarilgan_summa)} so‘m</Text>}</View>}
+            {o.holat==="topshirildi"&&<TouchableOpacity style={styles.complaintBtn} onPress={async()=>{const msg=await prompt({title:"Shikoyat yuborish",message:`Buyurtma #${o.id} bo‘yicha muammoni yozing`,placeholder:"Murojaatingiz...",multiline:true,submitLabel:"Yuborish"});if(msg===null||!msg.trim())return;const r=await api("/api/shikoyat",{method:"POST",body:{order_id:o.id,matn:msg.trim()}});if(r.ok)Alert.alert("Yuborildi","Shikoyatingiz qabul qilindi.");else Alert.alert("Xatolik",(r.data as any)?.detail||"Shikoyat yuborilmadi.");}}><Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.brand}/><Text style={styles.complaintText}>Shikoyat yuborish</Text></TouchableOpacity>}
           </View>
         );
       }}
@@ -161,6 +177,10 @@ export default function OrdersScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  paymentInfo:{marginTop:8,gap:4},
+  paymentText:{fontSize:11,color:colors.textMuted},
+  complaintBtn:{marginTop:12,padding:12,borderRadius:11,backgroundColor:colors.brandSoft,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:7},
+  complaintText:{fontSize:12,fontWeight:"800",color:colors.brand},
   sarlavha: { fontSize: font.h1, fontWeight: "900", color: colors.text, letterSpacing: tracking.h1, marginBottom: spacing.xs },
   card: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: spacing.lg, ...border.hair },
   badge: {
