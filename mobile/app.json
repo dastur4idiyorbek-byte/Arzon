@@ -22,8 +22,7 @@
     "updates": {
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0,
-      "url": "https://u.expo.dev/9edfe0d5-6348-43ac-952e-faf591d47712"
+      "fallbackToCacheTimeout": 0
     },
     "plugins": [
       [
@@ -43,30 +42,35 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Yetkazib berish manzilini aniqlash uchun joylashuvga ruxsat kerak."
+          "locationAlwaysAndWhenInUsePermission": "Yetkazib berish manzilini aniqlash uchun joylashuvingizga ruxsat kerak.",
+          "locationWhenInUsePermission": "Yetkazib berish manzilini aniqlash uchun joylashuvingizga ruxsat kerak."
         }
       ]
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "kg.arzon.app"
+      "bundleIdentifier": "kg.arzon.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Yetkazib berish manzilini aniqlash uchun joylashuvingizga ruxsat kerak."
+      }
     },
     "android": {
       "package": "kg.arzon.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#E8590C"
-      }
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
     },
     "web": {
       "bundler": "metro",
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "apiUrl": "https://arzon-backend.onrender.com",
-      "eas": {
-        "projectId": "9edfe0d5-6348-43ac-952e-faf591d47712"
-      }
+      "apiUrl": "https://arzon-backend.onrender.com"
     }
   }
 }

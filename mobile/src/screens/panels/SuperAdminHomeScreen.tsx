@@ -1,48 +1,501 @@
-import React,{useCallback,useEffect,useState} from "react";
-import {View,Text,ScrollView,TouchableOpacity,StyleSheet,RefreshControl,Alert,ActivityIndicator,Image} from "react-native";
-import {Ionicons} from "@expo/vector-icons";
-import {api,xatoMatni,API_URL,authHeader} from "../../api";
-import {usePrompt} from "../../ui/Prompt";
-import {colors,border} from "../../theme";
-type Report={users:number;stores:number;active_stores:number;orders:number;paid_orders_total:number;products:number;seller_requests:number;pending_seller_requests:number;open_complaints:number};
-type Request={id:number;fish:string;tel:string;dokon_nomi:string;tarif_turi:string;holat:string;ai_xulosasi?:string;ai_ochigan_summa?:number};
-type Store={id:number;nomi:string;holat:string;obuna_tugashi?:string|null};
-type Tarif={id:number;turi:string;nomi:string;mahsulot_limiti:number|null;oylik_narx:number;faol:boolean};
-type Pay={id:number;turi:string;nomi:string;qiymat?:string|null;egasi?:string|null;qr_rasm_url?:string|null;faol:boolean};
-type Zone={id:number;hudud_nomi:string;vaqt_oraligi?:string|null;narx:number;faol:boolean};
-export default function SuperAdminHomeScreen({navigation}:any){
- const [report,setReport]=useState<Report|null>(null);const [requests,setRequests]=useState<Request[]>([]);const [stores,setStores]=useState<Store[]>([]);const [complaints,setComplaints]=useState<any[]>([]);const [tariffs,setTariffs]=useState<Tarif[]>([]);const [payments,setPayments]=useState<Pay[]>([]);const [zones,setZones]=useState<Zone[]>([]);const [platformOnly,setPlatformOnly]=useState(false);const [busy,setBusy]=useState(false);
- const prompt=usePrompt();
- const load=useCallback(async()=>{const [r,q,s,c,t,p,z,ps]=await Promise.all([api<Report>("/api/super-admin/reports"),api<Request[]>("/api/super-admin/seller-requests"),api<Store[]>("/api/super-admin/stores"),api<any[]>("/api/super-admin/complaints"),api<Tarif[]>("/api/super-admin/tariffs"),api<Pay[]>("/api/super-admin/payment-methods"),api<Zone[]>("/api/super-admin/zones"),api<any>("/api/super-admin/platform-setting")]);if(r.ok)setReport(r.data);if(q.ok)setRequests(q.data||[]);if(s.ok)setStores(s.data||[]);if(c.ok)setComplaints(c.data||[]);if(t.ok)setTariffs(t.data||[]);if(p.ok)setPayments(p.data||[]);if(z.ok)setZones(z.data||[]);if(ps.ok)setPlatformOnly(!!ps.data?.faqat_platforma_kuryeri);},[]);
- useEffect(()=>{load();},[load]);
- async function decide(id:number,holat:"tasdiqlandi"|"rad_etildi"){setBusy(true);const r=await api(`/api/super-admin/seller-requests/${id}/decision`,{method:"POST",body:{holat}});setBusy(false);if(!r.ok)Alert.alert("Xatolik",xatoMatni(r.status,r.data));else load();}
- async function setStore(id:number,holat:"faol"|"vaqtincha_toxtatilgan"){setBusy(true);const r=await api(`/api/super-admin/stores/${id}/status`,{method:"POST",body:{holat}});setBusy(false);if(!r.ok)Alert.alert("Xatolik",xatoMatni(r.status,r.data));else load();}
- async function reply(c:any){const answer=await prompt({title:"Shikoyatga javob",message:c.matn||"Murojaat",placeholder:"Javob matni",multiline:true,submitLabel:"Yuborish"});if(answer===null||!answer.trim())return;const r=await api(`/api/super-admin/complaints/${c.id}/reply`,{method:"POST",body:{admin_javobi:answer.trim(),holat:"hal_qilindi"}});if(!r.ok)Alert.alert("Xatolik",xatoMatni(r.status,r.data));else load();}
- async function addTariff(){const type=await prompt({title:"Tarif turi",message:"lite, pro yoki kafe deb kiriting",placeholder:"lite"});if(!type)return;const name=await prompt({title:"Tarif nomi",message:"Ko‘rinadigan nom"});if(!name)return;const price=await prompt({title:"Oylik narx",message:"So‘mda",keyboardType:"numeric"});if(!price)return;const limit=await prompt({title:"Mahsulot limiti",message:"Cheklanmagan bo‘lsa 0 kiriting",keyboardType:"numeric"});const r=await api("/api/super-admin/tariffs",{method:"POST",body:{turi:type.trim(),nomi:name.trim(),oylik_narx:Number(price),mahsulot_limiti:Number(limit)||null,faol:true}});if(!r.ok)Alert.alert("Xatolik",xatoMatni(r.status,r.data));else load();}
- async function addPayment(){const name=await prompt({title:"To‘lov usuli",message:"Masalan: MBank"});if(!name)return;const value=await prompt({title:"To‘lov qiymati",message:"Karta yoki hisob raqami"});if(!value)return;const owner=await prompt({title:"Hisob egasi",message:"Ism-familiya"});const qr=await prompt({title:"QR rasm havolasi",message:"Ixtiyoriy: QR rasm URL manzili"});const r=await api("/api/super-admin/payment-methods",{method:"POST",body:{turi:"karta",nomi:name.trim(),qiymat:value.trim(),egasi:owner||null,qr_rasm_url:qr||null,faol:true}});if(!r.ok)Alert.alert("Xatolik",xatoMatni(r.status,r.data));else load();}
- async function addZone(){const name=await prompt({title:"Yetkazish hududi",message:"Hudud nomi"});if(!name)return;const time=await prompt({title:"Vaqt oralig‘i",message:"Masalan: 10:00–14:00"});const price=await prompt({title:"Yetkazish narxi",message:"So‘mda",keyboardType:"numeric"});const r=await api("/api/super-admin/zones",{method:"POST",body:{store_id:null,hudud_nomi:name.trim(),vaqt_oraligi:time||null,narx:Number(price)||0,faol:true}});if(!r.ok)Alert.alert("Xatolik",xatoMatni(r.status,r.data));else load();}
- async function togglePlatform(){const next=!platformOnly;const r=await api(`/api/super-admin/platform-setting?faqat_platforma_kuryeri=${next}`,{method:"POST"});if(!r.ok)Alert.alert("Xatolik",xatoMatni(r.status,r.data));else setPlatformOnly(next);}
- async function broadcast(){const title=await prompt({title:"Push xabar sarlavhasi",message:"Barcha foydalanuvchilarga"});if(!title)return;const body=await prompt({title:"Xabar matni",message:"E’lon matni",multiline:true});if(!body)return;const r=await api("/api/super-admin/broadcast",{method:"POST",body:{title,body}});if(!r.ok)Alert.alert("Xatolik",xatoMatni(r.status,r.data));else Alert.alert("Yuborildi","E’lon jo‘natish navbatga qo‘yildi.");}
- async function removeItem(path:string){Alert.alert("O‘chirish","Ushbu yozuvni o‘chirasizmi?",[{text:"Yo‘q",style:"cancel"},{text:"O‘chirish",style:"destructive",onPress:async()=>{const r=await api(path,{method:"DELETE"});if(!r.ok)Alert.alert("Xatolik",xatoMatni(r.status,r.data));else load();}}]);}
- async function toggleTariff(t:Tarif){const r=await api(`/api/super-admin/tariffs/${t.id}`,{method:"PATCH",body:{faol:!t.faol}});if(!r.ok)Alert.alert("Xatolik",xatoMatni(r.status,r.data));else load();}
- async function togglePayment(p:Pay){const r=await api(`/api/super-admin/payment-methods/${p.id}`,{method:"PATCH",body:{faol:!p.faol}});if(!r.ok)Alert.alert("Xatolik",xatoMatni(r.status,r.data));else load();}
- async function toggleZone(z:Zone){const r=await api(`/api/super-admin/zones/${z.id}`,{method:"PATCH",body:{store_id:null,hudud_nomi:z.hudud_nomi,vaqt_oraligi:z.vaqt_oraligi,narx:z.narx,faol:!z.faol}});if(!r.ok)Alert.alert("Xatolik",xatoMatni(r.status,r.data));else load();}
- return <ScrollView style={styles.page} contentContainerStyle={{padding:16,paddingBottom:36}} refreshControl={<RefreshControl refreshing={false} onRefresh={load}/>}>
-  <Text style={styles.title}>Boshqaruv markazi</Text><Text style={styles.sub}>ARZON platformasining umumiy holati</Text>
-  {!report?<ActivityIndicator color={colors.brand} style={{margin:24}}/>:<View style={styles.stats}>{[["Foydalanuvchilar",report.users],["Do‘konlar",report.stores],["Faol do‘konlar",report.active_stores],["Buyurtmalar",report.orders],["Mahsulotlar",report.products],["Kutilayotgan arizalar",report.pending_seller_requests],["Ochiq shikoyatlar",report.open_complaints],["Tasdiqlangan savdo",`${report.paid_orders_total.toLocaleString("en-US")} so‘m`]].map(([k,v])=><View key={String(k)} style={styles.stat}><Text style={styles.statValue}>{v}</Text><Text style={styles.statLabel}>{k}</Text></View>)}</View>}
-  <Text style={styles.section}>Sotuvchi arizalari</Text>{requests.filter(x=>x.holat==="kutilmoqda").length===0?<Text style={styles.empty}>Yangi arizalar yo‘q.</Text>:requests.filter(x=>x.holat==="kutilmoqda").map(x=><View key={x.id} style={styles.card}><Text style={styles.cardTitle}>{x.dokon_nomi}</Text><Text style={styles.sub}>{x.fish} · {x.tel}</Text><Text style={styles.meta}>Tarif: {x.tarif_turi.toUpperCase()} · AI: {x.ai_xulosasi||"tekshirilmagan"}</Text>
-  <View style={styles.documents}>{[["Pasport oldi",(x as any).pasport_oldi_url],["Pasport orqa",(x as any).pasport_orqa_url],["Selfi",(x as any).selfi_pasport_url],["To‘lov cheki",x.chek_rasm_url]].filter(v=>v[1]).map(([label,url]:any)=><View key={label} style={styles.document}><Image source={{uri:url.startsWith("http")?url:API_URL+url,headers:authHeader()}} style={styles.documentImage}/><Text style={styles.documentLabel}>{label}</Text></View>)}</View>
-  <View style={styles.actions}><TouchableOpacity style={styles.approve} disabled={busy} onPress={()=>decide(x.id,"tasdiqlandi")}><Text style={styles.actionText}>Tasdiqlash</Text></TouchableOpacity><TouchableOpacity style={styles.reject} disabled={busy} onPress={()=>Alert.alert("Arizani rad etish","Ishonchingiz komilmi?",[{text:"Yo‘q",style:"cancel"},{text:"Rad etish",style:"destructive",onPress:()=>decide(x.id,"rad_etildi")}])}><Text style={styles.actionText}>Rad etish</Text></TouchableOpacity></View></View>)}
-  <Text style={styles.section}>Do‘konlar nazorati</Text>{stores.map(x=><View key={x.id} style={styles.card}><View style={{flex:1}}><Text style={styles.cardTitle}>{x.nomi}</Text><Text style={styles.meta}>{x.holat} · #{x.id}</Text></View><TouchableOpacity style={styles.smallBtn} onPress={()=>setStore(x.id,x.holat==="faol"?"vaqtincha_toxtatilgan":"faol")}><Text style={styles.smallBtnText}>{x.holat==="faol"?"To‘xtatish":"Faollashtirish"}</Text></TouchableOpacity></View>)}
-  <TouchableOpacity style={styles.manageStores} onPress={()=>navigation.navigate("AdminHome")}><Ionicons name="storefront-outline" size={19} color={colors.brand}/><Text style={styles.manageStoresText}>Do‘kon va mahsulotlarni boshqarish</Text><Ionicons name="chevron-forward" size={17} color={colors.brand}/></TouchableOpacity>
-  <Text style={styles.section}>Shikoyatlar</Text>{complaints.length===0?<Text style={styles.empty}>Shikoyatlar mavjud emas.</Text>:complaints.map(x=><View key={x.id} style={styles.card}><Text style={styles.cardTitle}>Buyurtma #{x.order_id}</Text><Text style={styles.sub}>{x.matn}</Text><Text style={styles.meta}>Holat: {x.holat}</Text>{x.holat!=="hal_qilindi"&&<TouchableOpacity style={styles.smallBtn} onPress={()=>reply(x)}><Text style={styles.smallBtnText}>Javob berish va yopish</Text></TouchableOpacity>}</View>)}
-  <Text style={styles.section}>Platforma sozlamalari</Text>
-  <View style={styles.card}><Text style={styles.cardTitle}>Faqat ARZON kuryeri orqali yetkazish</Text><TouchableOpacity style={styles.smallBtn} onPress={togglePlatform}><Text style={styles.smallBtnText}>{platformOnly?"Yoqilgan · o‘chirish":"O‘chirilgan · yoqish"}</Text></TouchableOpacity></View>
-  <Text style={styles.section}>Obuna tariflari</Text>{tariffs.map(t=><View key={t.id} style={styles.card}><Text style={styles.cardTitle}>{t.nomi} · {t.turi.toUpperCase()}</Text><Text style={styles.meta}>{t.oylik_narx.toLocaleString("en-US")} so‘m · {t.mahsulot_limiti??"Cheksiz"} mahsulot · {t.faol?"Faol":"O‘chiq"}</Text><View style={styles.actions}><TouchableOpacity style={styles.smallBtn} onPress={()=>toggleTariff(t)}><Text style={styles.smallBtnText}>{t.faol?"O‘chirish":"Yoqish"}</Text></TouchableOpacity><TouchableOpacity style={styles.smallBtn} onPress={()=>removeItem(`/api/super-admin/tariffs/${t.id}`)}><Text style={styles.smallBtnText}>Butunlay o‘chirish</Text></TouchableOpacity></View></View>)}<TouchableOpacity style={styles.smallBtn} onPress={addTariff}><Text style={styles.smallBtnText}>+ Tarif qo‘shish</Text></TouchableOpacity>
-  <Text style={styles.section}>Platforma to‘lov usullari</Text>{payments.map(p=><View key={p.id} style={styles.card}><Text style={styles.cardTitle}>{p.nomi}</Text><Text style={styles.meta}>{p.qiymat||""} · {p.faol?"Faol":"O‘chiq"}</Text>{!!p.qr_rasm_url&&<Image source={{uri:p.qr_rasm_url.startsWith("http")?p.qr_rasm_url:API_URL+p.qr_rasm_url}} style={styles.qrImage}/>}<View style={styles.actions}><TouchableOpacity style={styles.smallBtn} onPress={()=>togglePayment(p)}><Text style={styles.smallBtnText}>{p.faol?"O‘chirish":"Yoqish"}</Text></TouchableOpacity><TouchableOpacity style={styles.smallBtn} onPress={()=>removeItem(`/api/super-admin/payment-methods/${p.id}`)}><Text style={styles.smallBtnText}>Butunlay o‘chirish</Text></TouchableOpacity></View></View>)}<TouchableOpacity style={styles.smallBtn} onPress={addPayment}><Text style={styles.smallBtnText}>+ To‘lov usuli qo‘shish</Text></TouchableOpacity>
-  <Text style={styles.section}>Platforma yetkazish hududlari</Text>{zones.map(z=><View key={z.id} style={styles.card}><Text style={styles.cardTitle}>{z.hudud_nomi}</Text><Text style={styles.meta}>{z.vaqt_oraligi||""} · {z.narx} so‘m · {z.faol?"Faol":"O‘chiq"}</Text><View style={styles.actions}><TouchableOpacity style={styles.smallBtn} onPress={()=>toggleZone(z)}><Text style={styles.smallBtnText}>{z.faol?"O‘chirish":"Yoqish"}</Text></TouchableOpacity><TouchableOpacity style={styles.smallBtn} onPress={()=>removeItem(`/api/super-admin/zones/${z.id}`)}><Text style={styles.smallBtnText}>Butunlay o‘chirish</Text></TouchableOpacity></View></View>)}<TouchableOpacity style={styles.smallBtn} onPress={addZone}><Text style={styles.smallBtnText}>+ Hudud qo‘shish</Text></TouchableOpacity>
-  <Text style={styles.section}>Ommaviy bildirishnoma</Text><TouchableOpacity style={styles.smallBtn} onPress={broadcast}><Text style={styles.smallBtnText}>Push e’lon yuborish</Text></TouchableOpacity>
-  <Text style={styles.note}>Foydalanuvchini admin etib tayinlash yoki olib tashlash funksiyasi ataylab kiritilmagan.</Text>
- </ScrollView>;
+/**
+ * Yagona super-admin paneli (Moliya va Menejer paneli o'rniga).
+ * Bo'limlar: Arizalar, Shikoyatlar, Do'konlar, Mahsulotlar, Tariflar va to'lov usullari,
+ * Hududlar va kuryerlar, Statistika va push e'lon.
+ * Backend: /api/super-admin/* (routers/super_admin.py).
+ */
+import React, { useCallback, useEffect, useState } from "react";
+import { View, Text, StyleSheet, Alert, Image, TouchableOpacity, Switch, ScrollView } from "react-native";
+import { api, authHeader, money, xatoMatni } from "../../api";
+import { colors, radius, spacing, font, border } from "../../theme";
+import { TolovUsuli, toliqUrl } from "../../types";
+import { openUrl } from "../../maps";
+import { usePrompt } from "../../ui/Prompt";
+import { Input, Chips, Label, PrimaryButton, Badge, sana } from "../../ui/Form";
+import { Card, Btn, Empty, Loader, Field } from "./PanelUI";
+import { PanelHome, PanelBolim, BolimSarlavha } from "./PanelHome";
+import { PaymentMethodsEditor } from "./PaymentMethodsEditor";
+
+type Bolim = null | "arizalar" | "shikoyatlar" | "dokonlar" | "mahsulotlar" | "tariflar" | "hududlar" | "statistika";
+
+/** Hook: GET bilan ro'yxat yuklaydi. */
+function useList<T = any>(path: string | null) {
+  const [data, setData] = useState<T[]>([]);
+  const [loading, setLoading] = useState(true);
+  const reload = useCallback(async () => {
+    if (!path) return;
+    const r = await api<T[]>(path);
+    setData(r.ok && Array.isArray(r.data) ? r.data : []);
+    setLoading(false);
+  }, [path]);
+  useEffect(() => { reload(); }, [reload]);
+  return { data, loading, reload };
 }
-const styles=StyleSheet.create({page:{flex:1,backgroundColor:colors.bgSoft},title:{fontSize:24,fontWeight:"900",color:colors.text},sub:{fontSize:12,color:colors.textMuted,marginTop:4},stats:{flexDirection:"row",flexWrap:"wrap",gap:9,marginTop:18},stat:{width:"48%",backgroundColor:colors.bg,borderRadius:15,padding:14,...border.hair},statValue:{fontSize:20,fontWeight:"900",color:colors.brand},statLabel:{fontSize:11,color:colors.textMuted,marginTop:4},section:{fontSize:17,fontWeight:"900",color:colors.text,marginTop:24,marginBottom:10},card:{backgroundColor:colors.bg,borderRadius:15,padding:14,marginBottom:9,...border.hair},cardTitle:{fontSize:14,fontWeight:"900",color:colors.text},meta:{fontSize:11,color:colors.textMuted,marginTop:5},empty:{fontSize:12,color:colors.textMuted,padding:10},actions:{flexDirection:"row",gap:9,marginTop:12},approve:{flex:1,backgroundColor:colors.store,borderRadius:10,padding:11,alignItems:"center"},reject:{flex:1,backgroundColor:colors.sale,borderRadius:10,padding:11,alignItems:"center"},actionText:{color:"#fff",fontSize:12,fontWeight:"900"},smallBtn:{backgroundColor:colors.brandSoft,padding:9,borderRadius:10},smallBtnText:{color:colors.brand,fontSize:11,fontWeight:"900"},manageStores:{flexDirection:"row",alignItems:"center",gap:9,backgroundColor:colors.brandSoft,borderRadius:12,padding:14,marginTop:15},manageStoresText:{flex:1,fontSize:12,fontWeight:"900",color:colors.brand},note:{fontSize:11,color:colors.textFaint,textAlign:"center",marginTop:20},documents:{flexDirection:"row",gap:8,marginTop:12,flexWrap:"wrap"},document:{alignItems:"center"},documentImage:{width:58,height:58,borderRadius:9,backgroundColor:colors.secondaryBg},documentLabel:{fontSize:9,color:colors.textMuted,marginTop:3},qrImage:{width:110,height:110,resizeMode:"contain",marginTop:8}});
+
+async function qil(path: string, method: string, body?: unknown, okText?: string): Promise<boolean> {
+  const r = await api(path, { method, body });
+  if (r.ok) { if (okText) Alert.alert("✅ " + okText); return true; }
+  Alert.alert("Xatolik", xatoMatni(r.status, r.data));
+  return false;
+}
+
+/** Maxfiy (pasport/chek) rasmlar uchun avtorizatsiya sarlavhali rasm. */
+function MaxfiyRasm({ url, label }: { url?: string | null; label: string }) {
+  const uri = toliqUrl(url);
+  if (!uri) return <View style={[s.rasm, s.rasmBosh]}><Text style={s.tiny}>{label}{"\n"}yo'q</Text></View>;
+  return (
+    <TouchableOpacity onPress={() => openUrl(uri)} style={{ flex: 1 }}>
+      <Image source={{ uri, headers: authHeader() }} style={s.rasm} resizeMode="cover" />
+      <Text style={s.tiny}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+// ───────────────────────── Arizalar ─────────────────────────
+function Arizalar() {
+  const { data, loading, reload } = useList("/api/super-admin/seller-requests");
+  const [busy, setBusy] = useState(false);
+  const TUR: Record<string, string> = { yangi: "Yangi do'kon", yangilash: "Obunani yangilash", pro_otish: "Pro ga o'tish" };
+  const HOLAT: Record<string, [string, "ok" | "warn" | "bad"]> = {
+    kutilmoqda: ["⏳ Kutilmoqda", "warn"], tasdiqlandi: ["✅ Tasdiqlandi", "ok"], rad_etildi: ["❌ Rad etildi", "bad"],
+  };
+  async function qaror(r: any, holat: "tasdiqlandi" | "rad_etildi") {
+    setBusy(true);
+    const ok = await qil(`/api/super-admin/seller-requests/${r.id}/decision`, "POST", { holat }, holat === "tasdiqlandi" ? "Tasdiqlandi" : "Rad etildi");
+    setBusy(false);
+    if (ok) reload();
+  }
+  if (loading) return <Loader />;
+  if (!data.length) return <Empty text="Ariza yo'q." />;
+  return (
+    <>
+      {data.map((r: any) => {
+        const h = HOLAT[r.holat] || [r.holat, "warn" as const];
+        return (
+          <Card key={r.id}>
+            <View style={s.head}>
+              <Text style={s.h3}>#{r.id} · {r.dokon_nomi}</Text>
+              <Badge text={h[0]} tone={h[1]} />
+            </View>
+            <Text style={s.muted}>{TUR[r.sorov_turi] || r.sorov_turi} · {String(r.tarif_turi).toUpperCase()} · {r.dokon_turi}</Text>
+            <Text style={s.muted}>{r.fish} · {r.tel} · ARZON ID #{r.user_id}</Text>
+            <View style={s.rasmRow}>
+              <MaxfiyRasm url={r.pasport_oldi_url} label="Pasport oldi" />
+              <MaxfiyRasm url={r.pasport_orqa_url} label="Pasport orqa" />
+              <MaxfiyRasm url={r.selfi_pasport_url} label="Selfi" />
+            </View>
+            <View style={{ marginTop: 10 }}>
+              <Label>Obuna cheki</Label>
+              {r.chek_rasm_url ? <MaxfiyRasm url={r.chek_rasm_url} label="Chek (bosib kattalashtiring)" /> : <Text style={s.muted}>Chek hali yuklanmagan.</Text>}
+              {(r.ai_xulosasi || r.ai_ochigan_summa) ? (
+                <Text style={s.ai}>🤖 Gemini AI: {r.ai_xulosasi || "—"}{r.ai_ochigan_summa ? ` (summa: ${money(r.ai_ochigan_summa)})` : ""}</Text>
+              ) : null}
+            </View>
+            {r.holat === "kutilmoqda" && (
+              <View style={s.row}>
+                <Btn label="✅ Tasdiqlash" tone="store" disabled={busy} onPress={() => qaror(r, "tasdiqlandi")} style={{ flex: 1 }} />
+                <Btn label="Rad etish" tone="sale" disabled={busy} onPress={() => qaror(r, "rad_etildi")} style={{ flex: 1 }} />
+              </View>
+            )}
+          </Card>
+        );
+      })}
+    </>
+  );
+}
+
+// ───────────────────────── Shikoyatlar ─────────────────────────
+function Shikoyatlar() {
+  const { data, loading, reload } = useList("/api/super-admin/complaints");
+  const prompt = usePrompt();
+  const HOLAT: Record<string, [string, "ok" | "warn" | "bad"]> = {
+    yangi: ["🆕 Yangi", "bad"], korilmoqda: ["👀 Ko'rilmoqda", "warn"], hal_qilindi: ["✅ Hal qilindi", "ok"],
+  };
+  async function javob(c: any) {
+    const t = await prompt({ title: `Shikoyat #${c.id} — javob`, message: c.matn, placeholder: "Javobingiz", multiline: true, submitLabel: "Javob berib yopish", defaultValue: c.admin_javobi || "" });
+    if (t === null) return;
+    if (t.trim().length < 2) return Alert.alert("Javob", "Javob matnini yozing.");
+    if (await qil(`/api/super-admin/complaints/${c.id}/reply`, "POST", { admin_javobi: t.trim(), holat: "hal_qilindi" }, "Javob yuborildi")) reload();
+  }
+  async function korilmoqda(c: any) {
+    if (await qil(`/api/super-admin/complaints/${c.id}/reply`, "POST", { admin_javobi: c.admin_javobi || "Shikoyatingiz ko'rib chiqilmoqda.", holat: "korilmoqda" })) reload();
+  }
+  if (loading) return <Loader />;
+  if (!data.length) return <Empty text="Shikoyat yo'q." />;
+  return (
+    <>
+      {data.map((c: any) => {
+        const h = HOLAT[c.holat] || [c.holat, "warn" as const];
+        const rasm = toliqUrl(c.rasm_url);
+        return (
+          <Card key={c.id}>
+            <View style={s.head}><Text style={s.h3}>#{c.id} · Buyurtma #{c.order_id}</Text><Badge text={h[0]} tone={h[1]} /></View>
+            <Text style={s.muted}>Mijoz #{c.user_id} · Do'kon #{c.store_id ?? "—"} · {sana(c.yaratilgan_vaqt)}</Text>
+            <Text style={s.body}>{c.matn}</Text>
+            {!!rasm && <TouchableOpacity onPress={() => openUrl(rasm)}><Image source={{ uri: rasm, headers: authHeader() }} style={[s.rasm, { height: 140, marginTop: 8 }]} /></TouchableOpacity>}
+            {!!c.admin_javobi && <Text style={s.ai}>💬 Javob: {c.admin_javobi}</Text>}
+            {c.holat !== "hal_qilindi" && (
+              <View style={s.row}>
+                <Btn label="Javob yozib yopish" tone="store" onPress={() => javob(c)} style={{ flex: 2 }} />
+                {c.holat === "yangi" && <Btn label="Ko'rilmoqda" tone="ghost" onPress={() => korilmoqda(c)} style={{ flex: 1 }} />}
+              </View>
+            )}
+          </Card>
+        );
+      })}
+    </>
+  );
+}
+
+// ───────────────────────── Do'konlar ─────────────────────────
+function Dokonlar() {
+  const { data, loading, reload } = useList("/api/super-admin/stores");
+  const prompt = usePrompt();
+
+  async function uzaytir(st: any) {
+    const t = await prompt({ title: `${st.nomi}: obunani uzaytirish`, message: "Necha kunga? (1–366)", defaultValue: "30", keyboardType: "numeric", submitLabel: "Uzaytirish" });
+    if (t === null) return;
+    if (await qil(`/api/super-admin/stores/${st.id}/extend`, "POST", { kunlar: Number(t) || 30 }, "Obuna uzaytirildi")) reload();
+  }
+  async function holat(st: any) {
+    const yangi = st.holat === "faol" ? "vaqtincha_toxtatilgan" : "faol";
+    if (await qil(`/api/super-admin/stores/${st.id}/status`, "POST", { holat: yangi }, yangi === "faol" ? "Do'kon ochildi" : "Do'kon bloklandi")) reload();
+  }
+  function ochir(st: any) {
+    Alert.alert("Do'konni o'chirish", `${st.nomi} butunlay o'chiriladi. Davom etasizmi?`, [
+      { text: "Yo'q", style: "cancel" },
+      { text: "O'chirish", style: "destructive", onPress: async () => { if (await qil(`/api/super-admin/stores/${st.id}`, "DELETE", undefined, "O'chirildi")) reload(); } },
+    ]);
+  }
+  async function adminQosh(st: any) {
+    const t = await prompt({ title: "Admin qo'shish", message: "ARZON ID yoki Email:", placeholder: "#12 yoki email@...", submitLabel: "Qo'shish" });
+    if (!t) return;
+    const r = await api<any>(`/api/super-admin/users/lookup?q=${encodeURIComponent(t.trim())}`);
+    if (!r.ok || !r.data) return Alert.alert("Topilmadi", xatoMatni(r.status, r.data));
+    Alert.alert("Tasdiqlang", `${r.data.ism || r.data.email} (#${r.data.id}) ${st.nomi} admini qilinsinmi?`, [
+      { text: "Yo'q", style: "cancel" },
+      { text: "Ha", onPress: async () => { if (await qil(`/api/super-admin/stores/${st.id}/admins/${r.data.id}`, "POST", undefined, "Admin qo'shildi")) reload(); } },
+    ]);
+  }
+  async function adminOl(st: any) {
+    const t = await prompt({ title: "Adminni olib tashlash", message: `Hozirgi adminlar: ${(st.admin_ids || []).map((i: number) => "#" + i).join(", ") || "—"}\nARZON ID yoki Email:`, submitLabel: "Olib tashlash" });
+    if (!t) return;
+    const r = await api<any>(`/api/super-admin/users/lookup?q=${encodeURIComponent(t.trim())}`);
+    if (!r.ok || !r.data) return Alert.alert("Topilmadi", xatoMatni(r.status, r.data));
+    if (await qil(`/api/super-admin/stores/${st.id}/admins/${r.data.id}`, "DELETE", undefined, "Admin olib tashlandi")) reload();
+  }
+
+  if (loading) return <Loader />;
+  if (!data.length) return <Empty text="Do'kon yo'q." />;
+  return (
+    <>
+      {data.map((st: any) => (
+        <Card key={st.id}>
+          <View style={s.head}>
+            <Text style={s.h3}>{st.nomi}</Text>
+            <Badge text={st.holat === "faol" ? "Faol" : "To'xtatilgan"} tone={st.holat === "faol" ? "ok" : "bad"} />
+          </View>
+          <Text style={s.muted}>#{st.id} · {st.turi} · {String(st.tarif_turi).toUpperCase()} · limit: {st.mahsulot_limiti ?? "∞"}</Text>
+          <Text style={s.muted}>Obuna: {sana(st.obuna_tugashi)} gacha</Text>
+          <Text style={s.muted}>Adminlar: {(st.admin_ids || []).map((i: number) => "#" + i).join(", ") || "—"}</Text>
+          <View style={s.row}>
+            <Btn label="Obuna +" tone="store" onPress={() => uzaytir(st)} style={{ flex: 1 }} />
+            <Btn label={st.holat === "faol" ? "Bloklash" : "Ochish"} tone={st.holat === "faol" ? "gold" : "store"} onPress={() => holat(st)} style={{ flex: 1 }} />
+          </View>
+          <View style={s.row}>
+            <Btn label="＋ Admin" tone="ghost" onPress={() => adminQosh(st)} style={{ flex: 1 }} />
+            <Btn label="－ Admin" tone="ghost" onPress={() => adminOl(st)} style={{ flex: 1 }} />
+            <Btn label="O'chirish" tone="sale" onPress={() => ochir(st)} style={{ flex: 1 }} />
+          </View>
+        </Card>
+      ))}
+    </>
+  );
+}
+
+// ───────────────────────── Mahsulotlar (moderatsiya) ─────────────────────────
+function Mahsulotlar() {
+  const { data, loading, reload } = useList("/api/super-admin/products");
+  function ochir(p: any) {
+    Alert.alert("Mahsulotni o'chirish", `${p.nomi} (${p.store_nomi}) o'chirilsinmi?`, [
+      { text: "Yo'q", style: "cancel" },
+      { text: "O'chirish", style: "destructive", onPress: async () => { if (await qil(`/api/admin/products/${p.id}`, "DELETE", undefined, "O'chirildi")) reload(); } },
+    ]);
+  }
+  if (loading) return <Loader />;
+  if (!data.length) return <Empty text="Mahsulot yo'q." />;
+  return (
+    <>
+      {data.map((p: any) => (
+        <View key={p.id} style={s.listRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.h3}>{p.nomi}</Text>
+            <Text style={s.muted}>{p.store_nomi || `Do'kon #${p.store_id}`} · {money(p.narxi)} so'm{p.kategoriya ? ` · ${p.kategoriya}` : ""}{p.stop_list ? " · Tugadi" : ""}</Text>
+          </View>
+          <TouchableOpacity onPress={() => ochir(p)} hitSlop={8}><Text style={s.del}>O'chirish</Text></TouchableOpacity>
+        </View>
+      ))}
+    </>
+  );
+}
+
+// ───────────────────────── Tariflar + platforma to'lov usullari ─────────────────────────
+function Tariflar() {
+  const { data, loading, reload } = useList("/api/super-admin/tariffs");
+  const metodlar = useList<TolovUsuli>("/api/super-admin/payment-methods");
+  const [forma, setForma] = useState<any | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function saqla() {
+    if (!forma.nomi.trim()) return Alert.alert("Tarif", "Nomini kiriting.");
+    const body = {
+      turi: forma.turi, nomi: forma.nomi.trim(),
+      mahsulot_limiti: forma.limit.trim() ? Number(forma.limit) : null,
+      oylik_narx: Number(forma.narx) || 0, faol: forma.faol,
+    };
+    setBusy(true);
+    const ok = forma.id
+      ? await qil(`/api/super-admin/tariffs/${forma.id}`, "PATCH", { nomi: body.nomi, mahsulot_limiti: body.mahsulot_limiti, oylik_narx: body.oylik_narx, faol: body.faol })
+      : await qil("/api/super-admin/tariffs", "POST", body);
+    setBusy(false);
+    if (ok) { setForma(null); reload(); }
+  }
+  function ochir(t: any) {
+    Alert.alert("Tarifni o'chirish", `${t.nomi} o'chirilsinmi?`, [
+      { text: "Yo'q", style: "cancel" },
+      { text: "O'chirish", style: "destructive", onPress: async () => { if (await qil(`/api/super-admin/tariffs/${t.id}`, "DELETE")) reload(); } },
+    ]);
+  }
+  const bosh = { turi: "lite", nomi: "", limit: "", narx: "0", faol: true };
+
+  if (loading || metodlar.loading) return <Loader />;
+  return (
+    <>
+      <Text style={s.h2}>Tariflar</Text>
+      {data.map((t: any) => (
+        <View key={t.id} style={s.listRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.h3}>{t.nomi} <Text style={s.muted}>({String(t.turi).toUpperCase()})</Text></Text>
+            <Text style={s.muted}>{money(t.oylik_narx)} so'm/oy · limit: {t.mahsulot_limiti ?? "∞"}{t.faol ? "" : " · o'chiq"}</Text>
+          </View>
+          <TouchableOpacity onPress={() => setForma({ id: t.id, turi: t.turi, nomi: t.nomi, limit: t.mahsulot_limiti != null ? String(t.mahsulot_limiti) : "", narx: String(t.oylik_narx), faol: t.faol })} hitSlop={8}><Text style={s.link}>Tahrir</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => ochir(t)} hitSlop={8} style={{ marginLeft: 12 }}><Text style={s.del}>×</Text></TouchableOpacity>
+        </View>
+      ))}
+      {forma ? (
+        <Card>
+          <Text style={s.h3}>{forma.id ? "Tarifni tahrirlash" : "Yangi tarif"}</Text>
+          {!forma.id && <Chips value={forma.turi} onChange={(k) => setForma({ ...forma, turi: k })} items={[{ key: "lite", label: "Lite" }, { key: "pro", label: "Pro" }, { key: "kafe", label: "Kafe" }]} />}
+          <Input label="Nomi" value={forma.nomi} onChangeText={(v) => setForma({ ...forma, nomi: v })} />
+          <Input label="Mahsulot limiti (bo'sh = cheksiz)" value={forma.limit} onChangeText={(v) => setForma({ ...forma, limit: v })} keyboardType="number-pad" />
+          <Input label="Oylik narx" value={forma.narx} onChangeText={(v) => setForma({ ...forma, narx: v })} keyboardType="numeric" />
+          <View style={s.switchRow}><Text style={s.body}>Faol</Text><Switch value={forma.faol} onValueChange={(v) => setForma({ ...forma, faol: v })} /></View>
+          <PrimaryButton label="Saqlash" onPress={saqla} busy={busy} tone="store" />
+          <Btn label="Bekor qilish" tone="ghost" onPress={() => setForma(null)} style={{ marginTop: 8 }} />
+        </Card>
+      ) : <Btn label="＋ Yangi tarif" onPress={() => setForma(bosh)} style={{ marginBottom: 12 }} />}
+
+      <Text style={[s.h2, { marginTop: 20 }]}>Platforma to'lov usullari</Text>
+      <Text style={s.muted}>Sotuvchilar obuna to'lovini shu usullarga yuboradi (QR rasm yuklash mumkin).</Text>
+      <View style={{ height: 10 }} />
+      <PaymentMethodsEditor
+        items={metodlar.data}
+        onCreate={async (u) => { const ok = await qil("/api/super-admin/payment-methods", "POST", { turi: u.turi, nomi: u.nomi, qiymat: u.qiymat || null, egasi: u.egasi || null, qr_rasm_url: u.qr_rasm_url || null, faol: u.faol !== false }); if (ok) metodlar.reload(); return ok; }}
+        onUpdate={async (u) => { const ok = await qil(`/api/super-admin/payment-methods/${u.id}`, "PATCH", { turi: u.turi, nomi: u.nomi, qiymat: u.qiymat || null, egasi: u.egasi || null, qr_rasm_url: u.qr_rasm_url || null, faol: u.faol !== false }); if (ok) metodlar.reload(); return ok; }}
+        onDelete={async (u) => { const ok = await qil(`/api/super-admin/payment-methods/${u.id}`, "DELETE"); if (ok) metodlar.reload(); return ok; }}
+      />
+    </>
+  );
+}
+
+// ───────────────────────── Hududlar + kuryerlar ─────────────────────────
+function Hududlar() {
+  const { data, loading, reload } = useList("/api/super-admin/zones");
+  const [faqat, setFaqat] = useState(false);
+  const [forma, setForma] = useState<any | null>(null);
+  const [busy, setBusy] = useState(false);
+  const prompt = usePrompt();
+
+  useEffect(() => {
+    api<any>("/api/super-admin/platform-setting").then((r) => { if (r.ok) setFaqat(!!r.data?.faqat_platforma_kuryeri); });
+  }, []);
+
+  async function togglePlatforma(v: boolean) {
+    setFaqat(v);
+    const r = await api(`/api/super-admin/platform-setting?faqat_platforma_kuryeri=${v}`, { method: "POST" });
+    if (!r.ok) { setFaqat(!v); Alert.alert("Xatolik", xatoMatni(r.status, r.data)); }
+  }
+  async function saqla() {
+    if (!forma.hudud_nomi.trim()) return Alert.alert("Hudud", "Hudud nomini kiriting.");
+    const body = { hudud_nomi: forma.hudud_nomi.trim(), vaqt_oraligi: forma.vaqt_oraligi.trim() || null, boshlanish_soati: forma.boshlanish_soati.trim() || null, narx: Number(forma.narx) || 0, faol: forma.faol };
+    setBusy(true);
+    const ok = forma.id ? await qil(`/api/super-admin/zones/${forma.id}`, "PATCH", body) : await qil("/api/super-admin/zones", "POST", body);
+    setBusy(false);
+    if (ok) { setForma(null); reload(); }
+  }
+  function ochir(z: any) {
+    Alert.alert("Hududni o'chirish", `${z.hudud_nomi} o'chirilsinmi?`, [
+      { text: "Yo'q", style: "cancel" },
+      { text: "O'chirish", style: "destructive", onPress: async () => { if (await qil(`/api/super-admin/zones/${z.id}`, "DELETE")) reload(); } },
+    ]);
+  }
+  async function kuryer(qosh: boolean) {
+    const t = await prompt({ title: qosh ? "Kuryer tayinlash" : "Kuryerlikni olib tashlash", message: "ARZON ID yoki Email:", placeholder: "#12 yoki email@...", submitLabel: qosh ? "Tayinlash" : "Olib tashlash" });
+    if (!t) return;
+    const r = await api<any>(`/api/super-admin/users/lookup?q=${encodeURIComponent(t.trim())}`);
+    if (!r.ok || !r.data) return Alert.alert("Topilmadi", xatoMatni(r.status, r.data));
+    await qil(`/api/super-admin/couriers/${r.data.id}`, qosh ? "POST" : "DELETE", undefined,
+      qosh ? `${r.data.ism || r.data.email} kuryer qilindi` : `${r.data.ism || r.data.email} endi kuryer emas`);
+  }
+  const bosh = { hudud_nomi: "", vaqt_oraligi: "", boshlanish_soati: "", narx: "0", faol: true };
+
+  if (loading) return <Loader />;
+  return (
+    <>
+      <Card>
+        <View style={s.switchRow}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={s.h3}>Faqat platforma kuryeri</Text>
+            <Text style={s.muted}>Yoqilsa, barcha do'konlar yetkazishni ARZON kuryeri orqali amalga oshiradi.</Text>
+          </View>
+          <Switch value={faqat} onValueChange={togglePlatforma} />
+        </View>
+      </Card>
+
+      <Text style={s.h2}>Kuryerlar</Text>
+      <View style={s.row}>
+        <Btn label="＋ Kuryer tayinlash" tone="store" onPress={() => kuryer(true)} style={{ flex: 1 }} />
+        <Btn label="－ Olib tashlash" tone="ghost" onPress={() => kuryer(false)} style={{ flex: 1 }} />
+      </View>
+
+      <Text style={[s.h2, { marginTop: 20 }]}>Platforma hududlari</Text>
+      {data.length === 0 && <Empty text="Hudud yo'q." />}
+      {data.map((z: any) => (
+        <View key={z.id} style={s.listRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.h3}>{z.hudud_nomi}</Text>
+            <Text style={s.muted}>{z.vaqt_oraligi || "—"}{z.boshlanish_soati ? ` · boshlanish ${z.boshlanish_soati}` : ""} · {money(z.narx)} so'm{z.faol ? "" : " · o'chiq"}</Text>
+          </View>
+          <TouchableOpacity onPress={() => setForma({ id: z.id, hudud_nomi: z.hudud_nomi, vaqt_oraligi: z.vaqt_oraligi || "", boshlanish_soati: z.boshlanish_soati || "", narx: String(z.narx), faol: z.faol })} hitSlop={8}><Text style={s.link}>Tahrir</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => ochir(z)} hitSlop={8} style={{ marginLeft: 12 }}><Text style={s.del}>×</Text></TouchableOpacity>
+        </View>
+      ))}
+      {forma ? (
+        <Card>
+          <Text style={s.h3}>{forma.id ? "Hududni tahrirlash" : "Yangi hudud"}</Text>
+          <Input label="Hudud nomi" value={forma.hudud_nomi} onChangeText={(v) => setForma({ ...forma, hudud_nomi: v })} />
+          <Input label="Soat oralig'i (masalan 14:00–16:00)" value={forma.vaqt_oraligi} onChangeText={(v) => setForma({ ...forma, vaqt_oraligi: v })} />
+          <Input label="Boshlanish soati (masalan 14:00)" value={forma.boshlanish_soati} onChangeText={(v) => setForma({ ...forma, boshlanish_soati: v })} />
+          <Input label="Yetkazish narxi" value={forma.narx} onChangeText={(v) => setForma({ ...forma, narx: v })} keyboardType="numeric" />
+          <View style={s.switchRow}><Text style={s.body}>Faol</Text><Switch value={forma.faol} onValueChange={(v) => setForma({ ...forma, faol: v })} /></View>
+          <PrimaryButton label="Saqlash" onPress={saqla} busy={busy} tone="store" />
+          <Btn label="Bekor qilish" tone="ghost" onPress={() => setForma(null)} style={{ marginTop: 8 }} />
+        </Card>
+      ) : <Btn label="＋ Yangi hudud" onPress={() => setForma(bosh)} style={{ marginTop: 6 }} />}
+    </>
+  );
+}
+
+// ───────────────────────── Statistika + push ─────────────────────────
+function Statistika() {
+  const [r, setR] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api<any>("/api/super-admin/reports").then((x) => { if (x.ok) setR(x.data); setLoading(false); }); }, []);
+
+  async function yubor() {
+    if (!title.trim() || !body.trim()) return Alert.alert("E'lon", "Sarlavha va matnni kiriting.");
+    setBusy(true);
+    const x = await api<any>("/api/super-admin/broadcast", { method: "POST", body: { title: title.trim(), body: body.trim() } });
+    setBusy(false);
+    if (x.ok) { Alert.alert("✅ Yuborilmoqda", `${x.data?.yuboriladi ?? 0} ta qurilmaga.`); setTitle(""); setBody(""); }
+    else Alert.alert("Xatolik", xatoMatni(x.status, x.data));
+  }
+  if (loading) return <Loader />;
+  return (
+    <>
+      <Card>
+        <Text style={s.h2}>📊 Umumiy statistika</Text>
+        <Field label="Foydalanuvchilar" value={String(r?.users ?? 0)} />
+        <Field label="Do'konlar (faol / jami)" value={`${r?.active_stores ?? 0} / ${r?.stores ?? 0}`} />
+        <Field label="Mahsulotlar" value={String(r?.products ?? 0)} />
+        <Field label="Buyurtmalar" value={String(r?.orders ?? 0)} />
+        <Field label="Kutilayotgan arizalar" value={String(r?.pending_seller_requests ?? 0)} />
+        <Field label="Ochiq shikoyatlar" value={String(r?.open_complaints ?? 0)} />
+        <View style={s.tushum}><Text style={s.muted}>To'lovi tasdiqlangan buyurtmalar</Text><Text style={s.tushumVal}>{money(r?.paid_orders_total ?? 0)} so'm</Text></View>
+        {r?.orders_by_status && Object.entries(r.orders_by_status).map(([k, v]) => <Field key={k} label={k} value={String(v)} />)}
+      </Card>
+      <Card>
+        <Text style={s.h2}>📣 Push e'lon yuborish</Text>
+        <Input label="Sarlavha" value={title} onChangeText={setTitle} />
+        <Input label="Matn" value={body} onChangeText={setBody} multiline />
+        <PrimaryButton label="Hammaga yuborish" onPress={yubor} busy={busy} />
+      </Card>
+    </>
+  );
+}
+
+// ───────────────────────── Bosh ekran ─────────────────────────
+export default function SuperAdminHomeScreen() {
+  const [bolim, setBolim] = useState<Bolim>(null);
+  const [kutilayotgan, setKutilayotgan] = useState(0);
+  const [ochiq, setOchiq] = useState(0);
+
+  useEffect(() => {
+    if (bolim !== null) return;
+    api<any>("/api/super-admin/reports").then((r) => {
+      if (r.ok) { setKutilayotgan(r.data?.pending_seller_requests ?? 0); setOchiq(r.data?.open_complaints ?? 0); }
+    });
+  }, [bolim]);
+
+  const bolimlar: PanelBolim[] = [
+    { key: "arizalar", label: "Arizalar", izoh: "Obuna, pasport, selfi, chek + AI → tasdiqlash", icon: "document-text-outline", rang: colors.brand, son: kutilayotgan },
+    { key: "shikoyatlar", label: "Shikoyatlar", izoh: "Ko'rish, javob yozib yopish", icon: "alert-circle-outline", rang: colors.sale, son: ochiq },
+    { key: "dokonlar", label: "Do'konlar", izoh: "Obuna uzaytirish, bloklash, adminlar, o'chirish", icon: "storefront-outline", rang: colors.store },
+    { key: "mahsulotlar", label: "Mahsulotlar", izoh: "Moderatsiya va o'chirish", icon: "cube-outline", rang: colors.info },
+    { key: "tariflar", label: "Tariflar va to'lov usullari", izoh: "Lite / Pro / Kafe, platforma to'lov usullari (QR)", icon: "pricetags-outline", rang: colors.gold },
+    { key: "hududlar", label: "Hududlar va kuryerlar", izoh: "Hudud jadvali, faqat platforma kuryeri, kuryer tayinlash", icon: "bicycle-outline", rang: colors.info },
+    { key: "statistika", label: "Statistika va e'lon", izoh: "Umumiy ko'rsatkichlar, push e'lon", icon: "stats-chart-outline", rang: colors.store },
+  ];
+
+  if (bolim === null) {
+    return <PanelHome sarlavha="👑 Super-admin" izoh="Platformani boshqarish" bolimlar={bolimlar} onSelect={(k) => setBolim(k as Bolim)} />;
+  }
+  const sarlavha = bolimlar.find((b) => b.key === bolim)?.label || "";
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bgSoft }}>
+      <BolimSarlavha matn={sarlavha} onBack={() => setBolim(null)} />
+      <ScrollView contentContainerStyle={{ padding: spacing.lg, paddingBottom: 40 }}>
+        {bolim === "arizalar" && <Arizalar />}
+        {bolim === "shikoyatlar" && <Shikoyatlar />}
+        {bolim === "dokonlar" && <Dokonlar />}
+        {bolim === "mahsulotlar" && <Mahsulotlar />}
+        {bolim === "tariflar" && <Tariflar />}
+        {bolim === "hududlar" && <Hududlar />}
+        {bolim === "statistika" && <Statistika />}
+      </ScrollView>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  head: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  h2: { fontSize: font.h2, fontWeight: "800", color: colors.text, marginBottom: 8 },
+  h3: { fontSize: font.h3, fontWeight: "800", color: colors.text, flexShrink: 1 },
+  body: { color: colors.text, fontSize: font.body, marginTop: 6 },
+  muted: { color: colors.textMuted, fontSize: font.small, marginTop: 3 },
+  tiny: { color: colors.textMuted, fontSize: font.tiny, textAlign: "center", marginTop: 3 },
+  ai: { color: colors.info, fontSize: font.small, marginTop: 8 },
+  row: { flexDirection: "row", gap: 8, marginTop: 10 },
+  rasmRow: { flexDirection: "row", gap: 8, marginTop: 10 },
+  rasm: { width: "100%", height: 90, borderRadius: radius.md, backgroundColor: colors.secondaryBg },
+  rasmBosh: { flex: 1, alignItems: "center", justifyContent: "center" },
+  listRow: { flexDirection: "row", alignItems: "center", backgroundColor: colors.bg, borderRadius: radius.lg, padding: 14, marginBottom: 10, ...border.hair },
+  link: { color: colors.info, fontWeight: "800" },
+  del: { color: colors.sale, fontWeight: "800", fontSize: font.body },
+  switchRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
+  tushum: { marginVertical: 10, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 10, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  tushumVal: { fontSize: 18, fontWeight: "800", color: colors.gold },
+});

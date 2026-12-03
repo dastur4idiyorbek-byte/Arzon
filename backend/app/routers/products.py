@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import (ObunaTarif, PlatformaTolovUsuli, Product, PromoCode, Store, User, YetkazishHudud,
+from ..models import (ObunaTarif, PickupPoint, PlatformaTolovUsuli, Product, PromoCode, Store, User, YetkazishHudud,
                       _as_aware, _now)
 from ..security import get_current_user
 
@@ -106,3 +106,31 @@ def platform_payment_methods(db: Session = Depends(get_db), user: User = Depends
                       .order_by(PlatformaTolovUsuli.tartib_raqami)).all()
     return [{"id": m.id, "turi": m.turi, "nomi": m.nomi, "qiymat": m.qiymat, "egasi": m.egasi,
              "qr_rasm_url": m.qr_rasm_url} for m in rows]
+
+
+@router.get("/stores/{store_id}/pickup-points")
+def public_pickup_points(store_id: int, db: Session = Depends(get_db)):
+    """Pickup points a buyer can choose at checkout."""
+    store = db.get(Store, store_id)
+    if store is None:
+        raise HTTPException(404, "Do'kon topilmadi.")
+    rows = db.scalars(select(PickupPoint).where(PickupPoint.store_id == store_id, PickupPoint.holat == "faol")).all()
+    return [{"id": r.id, "nomi": r.nomi, "manzil": r.manzil, "ish_vaqti": r.ish_vaqti, "rasm_url": r.rasm_url,
+             "lokatsiya_lat": float(r.lokatsiya_lat) if r.lokatsiya_lat is not None else None,
+             "lokatsiya_lng": float(r.lokatsiya_lng) if r.lokatsiya_lng is not None else None,
+             "google_maps_link": r.google_maps_link, "holat": r.holat} for r in rows]
+
+
+@router.get("/reverse-geocode")
+def reverse_geocode(lat: float, lng: float, user: User = Depends(get_current_user)):
+    """GPS coordinates -> readable address. Never fails the app: returns manzil=None when unavailable."""
+    import httpx
+    try:
+        r = httpx.get("https://nominatim.openstreetmap.org/reverse",
+                      params={"format": "jsonv2", "lat": lat, "lon": lng, "accept-language": "uz,ru"},
+                      headers={"User-Agent": "ARZON/2.0 (arzon-backend)"}, timeout=6)
+        if r.status_code == 200:
+            return {"manzil": r.json().get("display_name")}
+    except Exception:
+        pass
+    return {"manzil": None}

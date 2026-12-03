@@ -1,234 +1,199 @@
+/**
+ * Buyurtmalarim: to'lov turi, oldindan/qoldiq summa, hudud va vaqt, rad etilganda qaytarilgan summa,
+ * tugagan buyurtmani o'chirish va «Shikoyat yuborish».
+ * Backend: GET /api/orders, DELETE /api/orders/{id}, POST /api/shikoyat.
+ */
 import React, { useCallback, useState } from "react";
-import { View, Text, StyleSheet, FlatList, RefreshControl, TouchableOpacity, Linking } from "react-native";
+import { View, Text, StyleSheet, FlatList, RefreshControl, TouchableOpacity, Modal, Alert, KeyboardAvoidingView, Platform } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
-import { useAuth } from "../auth/AuthContext";
-import { api, money } from "../api";
-import { colors, radius, spacing, font, shadow, tracking , border } from "../theme";
+import { api, money, xatoMatni } from "../api";
+import { colors, radius, spacing, font, border } from "../theme";
 import { Order } from "../types";
 import { Loader } from "./panels/PanelUI";
-import { usePrompt } from "../ui/Prompt";
+import { useAuth } from "../auth/AuthContext";
+import { Badge, Input, PrimaryButton } from "../ui/Form";
+import { pickImage, uploadImage } from "../upload";
 
-const HOLAT: Record<string, { t: string; c: string; bg: string; icon: keyof typeof Ionicons.glyphMap }> = {
-  tolov_kutilmoqda: { t: "To'lov kutilmoqda", c: colors.gold, bg: "rgba(184,134,11,0.10)", icon: "wallet-outline" },
-  yangi: { t: "Yangi", c: colors.info, bg: "#E8F1FA", icon: "sparkles-outline" },
-  tayyorlanmoqda: { t: "Tayyorlanmoqda", c: colors.warn, bg: colors.brandSoft, icon: "cube-outline" },
-  yolda: { t: "Yo'lda", c: colors.brand, bg: colors.brandSoft, icon: "bicycle-outline" },
-  topshirildi: { t: "Topshirildi", c: colors.store, bg: colors.storeSoft, icon: "checkmark-circle-outline" },
-  bekor_qilindi: { t: "Yopilgan", c: colors.sale, bg: colors.saleSoft, icon: "close-circle-outline" },
-  mijoz_rad_etdi: { t: "Mijoz rad etdi", c: colors.sale, bg: colors.saleSoft, icon: "alert-circle-outline" },
+const HOLAT: Record<string, { t: string; tone: "ok" | "warn" | "bad" | "info" }> = {
+  tolov_kutilmoqda: { t: "💳 To'lov kutilmoqda", tone: "warn" },
+  yangi: { t: "🆕 Yangi", tone: "info" },
+  tayyorlanmoqda: { t: "📦 Tayyorlanmoqda", tone: "warn" },
+  yolda: { t: "🚚 Yo'lda", tone: "info" },
+  topshirildi: { t: "✅ Topshirildi", tone: "ok" },
+  bekor_qilindi: { t: "❌ Bekor qilindi", tone: "bad" },
+  mijoz_rad_etdi: { t: "↩️ Mijoz rad etdi", tone: "bad" },
 };
+const TUGAGAN = ["topshirildi", "bekor_qilindi", "mijoz_rad_etdi"];
 
-// Buyurtma qaysi bosqichda ekanini ko'rsatuvchi yo'lak.
-const BOSQICH = ["yangi", "tayyorlanmoqda", "yolda", "topshirildi"];
+function tolovTuri(o: Order): string {
+  if (o.tolov_turi) return o.tolov_turi;
+  return Number(o.qoldiq_summa || 0) > 0 ? "50% oldindan + 50% qo'liga borganda" : "100% oldindan";
+}
 
 export default function OrdersScreen({ navigation }: any) {
   const { user } = useAuth();
-  const prompt = usePrompt();
   const [rows, setRows] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
+  const [shik, setShik] = useState<Order | null>(null);
+  const [matn, setMatn] = useState("");
+  const [rasm, setRasm] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    if (!user) { setRows([]); setLoading(false); return; }
+    if (!user) { setLoading(false); return; }
     const { ok, data } = await api<Order[]>("/api/orders");
     setRows(ok && Array.isArray(data) ? data : []);
     setLoading(false);
   }, [user]);
-
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
+  if (!user) {
+    return (
+      <View style={s.guest}>
+        <Text style={{ fontSize: 46 }}>📦</Text>
+        <Text style={s.emptyTitle}>Buyurtmalarni ko'rish uchun kiring</Text>
+        <View style={{ width: 220, marginTop: 12 }}><PrimaryButton label="Kirish" onPress={() => navigation.navigate("Login")} /></View>
+      </View>
+    );
+  }
   if (loading) return <Loader />;
-  if (!user) return (
-    <View style={styles.empty}>
-      <Ionicons name="receipt-outline" size={42} color={colors.textFaint} />
-      <Text style={styles.emptyTitle}>Buyurtmalarni ko‘rish uchun kiring</Text>
-      <Text style={styles.emptyHint}>Telegram orqali kirganingizdan so‘ng barcha buyurtmalaringiz shu yerda ko‘rinadi.</Text>
-      <TouchableOpacity style={styles.tolovBtn} onPress={() => navigation.navigate("Login")}>
-        <Text style={styles.tolovBtnText}>Telegram orqali kirish</Text>
-      </TouchableOpacity>
-    </View>
-  );
+
+  function ochir(o: Order) {
+    Alert.alert("Buyurtmani o'chirish", `#${o.id} buyurtma ro'yxatdan o'chiriladi.`, [
+      { text: "Bekor", style: "cancel" },
+      { text: "O'chirish", style: "destructive", onPress: async () => {
+        const r = await api(`/api/orders/${o.id}`, { method: "DELETE" });
+        if (r.ok) setRows((x) => x.filter((y) => y.id !== o.id));
+        else Alert.alert("O'chirilmadi", xatoMatni(r.status, r.data));
+      } },
+    ]);
+  }
+
+  async function shikoyatYubor() {
+    if (!shik) return;
+    if (matn.trim().length < 3) return Alert.alert("Shikoyat", "Shikoyat matnini yozing (kamida 3 belgi).");
+    setBusy(true);
+    const r = await api("/api/shikoyat", { method: "POST", body: { order_id: shik.id, matn: matn.trim(), rasm_url: rasm || undefined } });
+    setBusy(false);
+    if (r.ok) {
+      setShik(null); setMatn(""); setRasm(null);
+      Alert.alert("✅ Yuborildi", "Shikoyatingiz ko'rib chiqiladi. Javob bildirishnoma orqali keladi.");
+    } else Alert.alert("Yuborilmadi", xatoMatni(r.status, r.data));
+  }
 
   return (
-    <FlatList
-      style={{ backgroundColor: colors.bgSoft }}
-      contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md }}
-      data={rows}
-      keyExtractor={(o) => String(o.id)}
-      refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.brand} />}
-      ListHeaderComponent={
-        rows.length ? <Text style={styles.sarlavha}>Buyurtmalarim</Text> : null
-      }
-      ListEmptyComponent={
-        <View style={styles.empty}>
-          <Text style={{ fontSize: 46 }}>📦</Text>
-          <Text style={styles.emptyTitle}>Buyurtmalar yo'q</Text>
-          <Text style={styles.emptyHint}>Katalogdan mahsulot tanlab, birinchi buyurtmangizni bering.</Text>
-        </View>
-      }
-      renderItem={({ item: o }) => {
-        const st = HOLAT[o.holat] || { t: o.holat, c: colors.textMuted, bg: colors.secondaryBg, icon: "ellipse-outline" as const };
-        const joriy = BOSQICH.indexOf(o.holat);
-        const bekor = o.holat === "bekor_qilindi";
-        // Balanssiz to'lov: chek yuklanmagan bo'lsa mijoz shu yerdan yuklaydi.
-        const tolovKutmoqda = o.holat === "tolov_kutilmoqda";
-        const chekBor = false; // API order-list response does not expose receipt URL; payment screen remains available for retry.
-        return (
-          <View style={styles.card}>
-            {/* Yuqori qator: holat */}
-            <View style={[styles.badge, { backgroundColor: st.bg }]}>
-              <Ionicons name={st.icon} size={14} color={st.c} />
-              <Text style={[styles.badgeText, { color: st.c }]}>{st.t}</Text>
-            </View>
-
-            {/* Buyurtma kodi — kuryerga aytiladigan asosiy narsa.
-                To'lov tasdiqlanmaguncha kod berilmaydi. */}
-            <Text style={styles.kodLabel}>Buyurtma kodi</Text>
-            {tolovKutmoqda ? (
-              <View style={styles.kodQulf}>
-                <Ionicons name="lock-closed" size={17} color={colors.textFaint} />
-                <Text style={styles.kodQulfText}>To'lovdan keyin ochiladi</Text>
-              </View>
-            ) : (
-              <Text style={styles.kod}>{o.kod}</Text>
-            )}
-
-            {/* To'lov bloki — faqat to'lov kutayotgan buyurtmalarda */}
-            {tolovKutmoqda && (
-              <View style={styles.tolov}>
-                <Text style={styles.tolovMatn}>
-                  "Avval ko‘rsatilgan oldindan to‘lovni amalga oshirib, chek rasmini yuklang. Chek tasdiqlangach buyurtma kodi ochiladi va buyurtma do‘konga yuboriladi."
-                </Text>
-                <TouchableOpacity
-                  style={[styles.tolovBtn, chekBor && styles.tolovBtnGhost]}
-                  activeOpacity={0.85}
-                  onPress={() =>
-                    navigation.navigate("OrderPayment", {
-                      orderId: o.id, kod: o.kod, summa: o.oldindan_summa ?? o.jami_narx,
-                    })
-                  }
-                >
-                  <Ionicons
-                    name={chekBor ? "refresh-outline" : "camera-outline"}
-                    size={16}
-                    color={chekBor ? colors.brand : "#fff"}
-                  />
-                  <Text style={[styles.tolovBtnText, chekBor && { color: colors.brand }]}>
-                    {"To‘lash va chek yuklash"}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            )}
-
-            {/* To'lov rad etilgan bo'lsa — sababi ko'rinsin */}
-            {o.tolov_holati === "rad_etildi" && !!o.tolov_rad_sababi && (
-              <View style={styles.radBlok}>
-                <Ionicons name="alert-circle" size={16} color={colors.sale} />
-                <Text style={styles.radMatn}>To'lov rad etildi: {o.tolov_rad_sababi}</Text>
-              </View>
-            )}
-
-            {/* Bosqichlar yo'lagi */}
-            {!bekor && !tolovKutmoqda && (
-              <View style={styles.yolak}>
-                {BOSQICH.map((b, i) => (
-                  <View key={b} style={styles.bosqich}>
-                    <View style={[styles.nuqta, i <= joriy && styles.nuqtaFaol]} />
-                    {i < BOSQICH.length - 1 && (
-                      <View style={[styles.chiziq, i < joriy && styles.chiziqFaol]} />
-                    )}
-                  </View>
-                ))}
-              </View>
-            )}
-
-            {/* Mahsulotlar */}
-            {(o.mahsulotlar || []).slice(0, 3).map((m: any, i: number) => (
-              <Text key={i} style={styles.item} numberOfLines={1}>
-                • {m.nomi} × {m.soni}
-              </Text>
-            ))}
-            {(o.mahsulotlar || []).length > 3 && (
-              <Text style={styles.yana}>+ yana {(o.mahsulotlar || []).length - 3} ta</Text>
-            )}
-
-            {/* Kuryer — bosilsa qo'ng'iroq qilinadi */}
-            {!!o.kuryer_tel && (
-              <TouchableOpacity
-                style={styles.kuryer}
-                onPress={() => Linking.openURL(`tel:${o.kuryer_tel}`)}
-              >
-                <Ionicons name="call-outline" size={16} color={colors.store} />
-                <Text style={styles.kuryerText}>Kuryer: {o.kuryer_tel}</Text>
-              </TouchableOpacity>
-            )}
-
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Jami</Text>
-              <Text style={styles.total}>{money(o.jami_narx)} so‘m</Text>
-            </View>
-            {!!o.oldindan_summa && <View style={styles.paymentInfo}><Text style={styles.paymentText}>Oldindan to‘langan: {money(o.oldindan_summa)} so‘m</Text>{!!o.qoldiq_summa&&<Text style={styles.paymentText}>Qoldiq: {money(o.qoldiq_summa)} so‘m</Text>}{!!o.qaytarilgan_summa&&<Text style={[styles.paymentText,{color:colors.store}]}>Qaytarilgan: {money(o.qaytarilgan_summa)} so‘m</Text>}</View>}
-            {o.holat==="topshirildi"&&<TouchableOpacity style={styles.complaintBtn} onPress={async()=>{const msg=await prompt({title:"Shikoyat yuborish",message:`Buyurtma #${o.id} bo‘yicha muammoni yozing`,placeholder:"Murojaatingiz...",multiline:true,submitLabel:"Yuborish"});if(msg===null||!msg.trim())return;const r=await api("/api/shikoyat",{method:"POST",body:{order_id:o.id,matn:msg.trim()}});if(r.ok)Alert.alert("Yuborildi","Shikoyatingiz qabul qilindi.");else Alert.alert("Xatolik",(r.data as any)?.detail||"Shikoyat yuborilmadi.");}}><Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.brand}/><Text style={styles.complaintText}>Shikoyat yuborish</Text></TouchableOpacity>}
+    <>
+      <FlatList
+        style={{ backgroundColor: colors.bgSoft }}
+        contentContainerStyle={{ padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.md }}
+        data={rows}
+        keyExtractor={(o) => String(o.id)}
+        refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={colors.brand} />}
+        ListHeaderComponent={rows.length ? <Text style={s.h1}>Buyurtmalarim</Text> : null}
+        ListEmptyComponent={
+          <View style={s.guest}>
+            <Text style={{ fontSize: 46 }}>📦</Text>
+            <Text style={s.emptyTitle}>Buyurtmalar yo'q</Text>
+            <Text style={s.muted}>Katalogdan mahsulot tanlab, birinchi buyurtmangizni bering.</Text>
           </View>
-        );
-      }}
-    />
+        }
+        renderItem={({ item: o }) => {
+          const st = HOLAT[o.holat] || { t: o.holat, tone: "info" as const };
+          const rad = o.holat === "mijoz_rad_etdi" || !!o.mijoz_rad_etdi;
+          const tolovKutmoqda = o.holat === "tolov_kutilmoqda";
+          const tugagan = TUGAGAN.includes(o.holat);
+          return (
+            <View style={s.card}>
+              <View style={s.top}>
+                <Text style={s.id}>Buyurtma #{o.id}</Text>
+                <Badge text={st.t} tone={st.tone} />
+              </View>
+              {(o.mahsulotlar || []).map((m: any, i: number) => (
+                <Text key={i} style={s.item}>• {m.nomi} × {m.soni}</Text>
+              ))}
+              <View style={s.sep} />
+              <Line a="To'lov turi" b={tolovTuri(o)} />
+              <Line a="Jami" b={`${money(o.jami_narx)} som`} />
+              <Line a="Oldindan to'langan" b={`${money(o.oldindan_summa || 0)} som`} />
+              {Number(o.qoldiq_summa || 0) > 0 && <Line a="Qo'liga borganda" b={`${money(o.qoldiq_summa || 0)} som`} bold />}
+              {!!o.hudud_nomi && <Line a="Hudud" b={o.hudud_nomi} />}
+              {!!(o.yetkazish_vaqti || o.boshlanish_soati) && <Line a="Yetkazish vaqti" b={String(o.yetkazish_vaqti || o.boshlanish_soati)} />}
+              <Line a="Olish usuli" b={o.yetkazish_turi === "pickup" ? "Punkt / olib ketish" : "Kuryer"} />
+              {rad && <Text style={s.refund}>↩️ Mijoz rad etdi — qaytarilgan summa: {money(o.qaytarilgan_summa || 0)} som</Text>}
+              {!!o.kod && <Text style={s.kod}>🔑 Buyurtma kodi: {o.kod}</Text>}
+              {!o.kod && !tolovKutmoqda && o.holat !== "bekor_qilindi" && <Text style={s.muted}>Kod to'lov tasdiqlangach beriladi.</Text>}
+
+              <View style={s.actions}>
+                {tolovKutmoqda && (
+                  <ActionBtn label={o.chek_rasm_url ? "🧾 Chekni almashtirish" : "💳 To'lash / chek yuklash"} tone="brand"
+                    onPress={() => navigation.navigate("OrderPayment", { orderId: o.id, summa: o.oldindan_summa })} />
+                )}
+                <ActionBtn label="⚠️ Shikoyat yuborish" tone="warn" onPress={() => { setShik(o); setMatn(""); setRasm(null); }} />
+                {tugagan && <ActionBtn label="🗑 O'chirish" tone="bad" onPress={() => ochir(o)} />}
+              </View>
+            </View>
+          );
+        }}
+      />
+
+      <Modal visible={!!shik} transparent animationType="slide" onRequestClose={() => setShik(null)}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.modalBg}>
+          <View style={s.modal}>
+            <Text style={s.h2}>⚠️ Shikoyat — buyurtma #{shik?.id}</Text>
+            <Input label="Muammo nima?" value={matn} onChangeText={setMatn} multiline placeholder="Shikoyatingizni yozing" />
+            <TouchableOpacity style={s.rasmBtn} onPress={async () => {
+              const a = await pickImage(false); if (!a) return;
+              const url = await uploadImage(a, false); if (url) setRasm(url);
+            }}>
+              <Text style={s.rasmText}>{rasm ? "✅ Rasm biriktirildi (almashtirish)" : "📷 Rasm biriktirish (ixtiyoriy)"}</Text>
+            </TouchableOpacity>
+            <PrimaryButton label="Yuborish" onPress={shikoyatYubor} busy={busy} />
+            <TouchableOpacity onPress={() => setShik(null)} style={{ padding: 14, alignItems: "center" }}>
+              <Text style={{ color: colors.textMuted, fontWeight: "700" }}>Bekor qilish</Text>
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  paymentInfo:{marginTop:8,gap:4},
-  paymentText:{fontSize:11,color:colors.textMuted},
-  complaintBtn:{marginTop:12,padding:12,borderRadius:11,backgroundColor:colors.brandSoft,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:7},
-  complaintText:{fontSize:12,fontWeight:"800",color:colors.brand},
-  sarlavha: { fontSize: font.h1, fontWeight: "900", color: colors.text, letterSpacing: tracking.h1, marginBottom: spacing.xs },
-  card: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: spacing.lg, ...border.hair },
-  badge: {
-    alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5,
-    paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill,
-  },
-  badgeText: { fontWeight: "800", fontSize: font.tiny },
-  kodLabel: { fontSize: font.tiny, color: colors.textFaint, textTransform: "uppercase", marginTop: 12, letterSpacing: 0.5 },
-  kod: { fontSize: 32, fontWeight: "900", letterSpacing: 6, color: colors.brand, marginTop: 2 },
-  kodQulf: { flexDirection: "row", alignItems: "center", gap: 7, marginTop: 6, marginBottom: 2 },
-  kodQulfText: { color: colors.textFaint, fontWeight: "700", fontSize: font.body },
+function Line({ a, b, bold }: { a: string; b: string; bold?: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 2, gap: 8 }}>
+      <Text style={s.muted}>{a}</Text>
+      <Text style={[{ color: colors.text, flexShrink: 1, textAlign: "right" }, bold && { fontWeight: "900" }]}>{b}</Text>
+    </View>
+  );
+}
 
-  yolak: { flexDirection: "row", alignItems: "center", marginTop: 14, marginBottom: 6 },
-  bosqich: { flexDirection: "row", alignItems: "center", flex: 1 },
-  nuqta: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.line },
-  nuqtaFaol: { backgroundColor: colors.brand },
-  chiziq: { flex: 1, height: 2, backgroundColor: colors.line },
-  chiziqFaol: { backgroundColor: colors.brand },
+function ActionBtn({ label, onPress, tone }: { label: string; onPress: () => void; tone: "brand" | "warn" | "bad" }) {
+  const c = tone === "brand" ? colors.brand : tone === "warn" ? colors.warn : colors.sale;
+  return (
+    <TouchableOpacity onPress={onPress} style={[s.act, { borderColor: c }]}>
+      <Text style={{ color: c, fontWeight: "800", fontSize: font.small }}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
 
-  tolov: { marginTop: 14, gap: 10, backgroundColor: colors.bgSoft, borderRadius: radius.md, padding: 12 },
-  tolovMatn: { color: colors.textMuted, fontSize: font.small, lineHeight: 19 },
-  tolovBtn: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7,
-    backgroundColor: colors.brand, borderRadius: radius.sm, paddingVertical: 13,
-  },
-  tolovBtnGhost: { backgroundColor: colors.bg, ...border.brand },
-  tolovBtnText: { color: "#fff", fontWeight: "800", fontSize: font.small },
-  radBlok: {
-    flexDirection: "row", alignItems: "center", gap: 7, marginTop: 12,
-    backgroundColor: colors.saleSoft, borderRadius: radius.sm, padding: 11,
-  },
-  radMatn: { flex: 1, color: colors.sale, fontWeight: "700", fontSize: font.small },
-
-  item: { color: colors.text, marginTop: 6, fontSize: font.body },
-  yana: { color: colors.textMuted, fontSize: font.small, marginTop: 4 },
-  kuryer: {
-    flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10,
-    backgroundColor: colors.storeSoft, borderRadius: radius.sm, padding: 10,
-  },
-  kuryerText: { color: colors.store, fontWeight: "700", fontSize: font.small },
-  totalRow: {
-    flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-    borderTopWidth: 1, borderTopColor: colors.lineSoft, paddingTop: 12, marginTop: 12,
-  },
-  totalLabel: { color: colors.textMuted },
-  total: { fontWeight: "900", color: colors.gold, fontSize: font.h2 },
-
-  empty: { alignItems: "center", marginTop: 60, gap: 8, paddingHorizontal: spacing.xl },
-  emptyTitle: { fontSize: font.h2, fontWeight: "800", color: colors.text },
-  emptyHint: { color: colors.textMuted, textAlign: "center", lineHeight: 20 },
+const s = StyleSheet.create({
+  guest: { flex: 1, alignItems: "center", justifyContent: "center", padding: spacing.xl, gap: 6, backgroundColor: colors.bgSoft },
+  emptyTitle: { fontSize: font.h2, fontWeight: "800", color: colors.text, textAlign: "center" },
+  h1: { fontSize: font.h1, fontWeight: "900", color: colors.text },
+  h2: { fontSize: font.h2, fontWeight: "800", color: colors.text, marginBottom: 12 },
+  muted: { color: colors.textMuted, fontSize: font.small },
+  card: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: 14, ...border.hair },
+  top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
+  id: { fontWeight: "900", color: colors.text, fontSize: font.h3 },
+  item: { color: colors.text, fontSize: font.body, paddingVertical: 1 },
+  sep: { height: 1, backgroundColor: colors.lineSoft, marginVertical: 8 },
+  refund: { color: colors.sale, fontWeight: "800", marginTop: 8 },
+  kod: { color: colors.store, fontWeight: "900", marginTop: 8, fontSize: font.h3, letterSpacing: 1 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  act: { paddingHorizontal: 12, height: 38, borderRadius: radius.sm, borderWidth: 1.5, justifyContent: "center" },
+  modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },
+  modal: { backgroundColor: colors.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: spacing.lg },
+  rasmBtn: { height: 46, borderRadius: radius.md, backgroundColor: colors.secondaryBg, alignItems: "center", justifyContent: "center", marginBottom: spacing.md },
+  rasmText: { color: colors.textMuted, fontWeight: "700" },
 });

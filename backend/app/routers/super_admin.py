@@ -492,3 +492,54 @@ def broadcast(payload: BroadcastBody, background: BackgroundTasks, db: Session =
     recipients = db.scalar(select(func.count(User.id)).where(User.expo_push_token.is_not(None))) or 0
     background.add_task(_send_broadcast, payload.title.strip(), payload.body.strip())
     return {"yuboriladi": recipients}
+
+
+# ---------- user lookup, subscription extension, moderation ----------
+@router.get("/users/lookup")
+def lookup_user(q: str, db: Session = Depends(get_db), _: User = Depends(require_super_admin)):
+    """Find a user by ARZON ID or e-mail (used to assign admins and couriers)."""
+    q = q.strip().lstrip("#")
+    user = db.get(User, int(q)) if q.isdigit() else db.scalar(select(User).where(User.email == q.lower()))
+    if user is None:
+        raise HTTPException(404, "Foydalanuvchi topilmadi.")
+    return {"id": user.id, "ism": user.ism, "email": user.email, "tel": user.tel, "is_kuryer": user.is_kuryer}
+
+
+class ExtendBody(BaseModel):
+    kunlar: int = 30
+
+
+@router.post("/stores/{store_id}/extend")
+def extend_store(store_id: int, body: ExtendBody, db: Session = Depends(get_db), _: User = Depends(require_super_admin)):
+    store = db.get(Store, store_id)
+    if store is None:
+        raise HTTPException(404, "Do'kon topilmadi.")
+    if not 1 <= body.kunlar <= 366:
+        raise HTTPException(400, "kunlar 1 dan 366 gacha bo'lishi kerak.")
+    current = _as_aware(store.arenda_muddati_tugashi or store.obuna_muddati_tugashi)
+    base = current if current and current > _now() else _now()
+    store.arenda_muddati_tugashi = store.obuna_muddati_tugashi = base + timedelta(days=body.kunlar)
+    if store.holat == "vaqtincha_toxtatilgan":
+        store.holat = "faol"
+    db.commit()
+    return {"id": store.id, "holat": store.holat, "obuna_tugashi": store.obuna_muddati_tugashi.isoformat()}
+
+
+@router.delete("/stores/{store_id}")
+def delete_store(store_id: int, db: Session = Depends(get_db), _: User = Depends(require_super_admin)):
+    store = db.get(Store, store_id)
+    if store is None:
+        raise HTTPException(404, "Do'kon topilmadi.")
+    db.delete(store)
+    db.commit()
+    return {"ochirildi": True}
+
+
+@router.get("/products")
+def moderation_products(store_id: int | None = None, db: Session = Depends(get_db), _: User = Depends(require_super_admin)):
+    query = select(Product).order_by(Product.id.desc()).limit(300)
+    if store_id is not None:
+        query = query.where(Product.store_id == store_id)
+    stores = {s.id: s.nomi for s in db.scalars(select(Store)).all()}
+    return [{"id": p.id, "store_id": p.store_id, "store_nomi": stores.get(p.store_id), "nomi": p.nomi,
+             "narxi": float(p.narxi), "kategoriya": p.kategoriya, "stop_list": p.stop_list} for p in db.scalars(query).all()]

@@ -15,7 +15,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { api, money } from "../api";
 import { colors, radius, spacing, font, shadow, tracking } from "../theme";
 import { Glass, ChegirmaTaymer } from "../ui/Glass";
-import { Product, effPrice, rasmlar, nisbat } from "../types";
+import { Product, StoreDetail, effPrice, rasmlar, nisbat, holatBelgisi, sotibBolmaydi } from "../types";
+import { Badge } from "../ui/Form";
 import { useCart } from "../cart/CartContext";
 
 const { width: EKRAN } = Dimensions.get("window");
@@ -33,13 +34,23 @@ export default function ProductScreen({ route, navigation }: any) {
   const suratlar = rasmlar(p);
   const nisbatSoni = nisbat(p);
   const [joriy, setJoriy] = useState(0);
-  const [storeInfo, setStoreInfo] = useState<any>(null);
-  useEffect(() => { api<any>(`/api/stores/${p.store_id}`).then(r => { if (r.ok) setStoreInfo(r.data); }); }, [p.store_id]);
   const sotuv = effPrice(p);
-  const unavailable = !!p.tugadi || !!p.stop_list || !!p.sotish_toxtatilgan || (storeInfo?.turi === "kafe" && storeInfo?.ochiq === false);
   const chegirma = !!p.skidka_foizi && p.skidka_foizi > 0;
+  // Kafe mahsulotida do'kon ochiq/yopiqligi sotib olishni bloklaydi.
+  const kafe = !!route.params?.kafe || p.porsiya != null || p.tayyorlanish_daq != null;
+  const [store, setStore] = useState<StoreDetail | null>(null);
+  useEffect(() => {
+    if (!kafe) return;
+    api<StoreDetail>(`/api/stores/${p.store_id}`).then((r) => { if (r.ok && r.data) setStore(r.data); });
+  }, [kafe, p.store_id]);
+  const blok = sotibBolmaydi(p, store ? store.ochiq !== false : true) || (store?.sotish_toxtatilgan ? "Hozircha sotish to'xtatilgan" : null);
+  const holat = !kafe ? holatBelgisi(p) : null;
 
   function tanlovOk() {
+    if (blok) {
+      Alert.alert("Sotib olib bo'lmaydi", blok);
+      return false;
+    }
     if (olchamlar.length && !olcham) {
       Alert.alert("O'lcham", "O'lchamni tanlang.");
       return false;
@@ -150,13 +161,20 @@ export default function ProductScreen({ route, navigation }: any) {
             </View>
           )}
           <Text style={styles.name}>{p.nomi}</Text>
-          {!!p.holat_turi && <View style={styles.metaPill}><Text style={styles.metaPillText}>Holati: {p.holat_turi === "yangi" ? "Yangi" : p.holat_turi === "ishlatilgan" ? "Ishlatilgan" : "Nuqsonli"}</Text></View>}
-          {!!p.holat_izohi && <Text style={styles.desc}>{p.holat_izohi}</Text>}
-          {!!p.porsiya && <Text style={styles.mealMeta}>Porsiya: {p.porsiya}</Text>}
-          {!!p.tayyorlanish_daq && <Text style={styles.mealMeta}>Tayyorlanish vaqti: {p.tayyorlanish_daq} daqiqa</Text>}
-          {p.stop_list && <Text style={styles.unavailableText}>Tugadi</Text>}
-          {p.sotish_toxtatilgan && <Text style={styles.unavailableText}>Hozircha sotish to‘xtatilgan</Text>}
-          {storeInfo?.turi === "kafe" && storeInfo?.ochiq === false && <Text style={styles.unavailableText}>Kafe hozir yopiq</Text>}
+
+          {holat && (
+            <View style={{ marginTop: 8, gap: 6 }}>
+              <Badge text={holat.text} tone={holat.tone} />
+              {!!p.holat_izohi && <Text style={styles.desc}>{p.holat_izohi}</Text>}
+            </View>
+          )}
+          {kafe && (
+            <View style={{ marginTop: 8, gap: 4 }}>
+              {!!p.porsiya && <Text style={styles.desc}>🍽 Porsiya: {p.porsiya}</Text>}
+              {!!p.tayyorlanish_daq && <Text style={styles.desc}>⏱ Tayyorlanish vaqti: ~{p.tayyorlanish_daq} daq</Text>}
+              {store && <Badge text={store.ochiq === false ? "● Kafe yopiq" : "● Kafe ochiq"} tone={store.ochiq === false ? "bad" : "ok"} />}
+            </View>
+          )}
 
           <View style={styles.priceRow}>
             <Text style={styles.priceB}>{money(sotuv)}</Text>
@@ -202,9 +220,9 @@ export default function ProductScreen({ route, navigation }: any) {
 
       {/* Doimiy amal paneli */}
       <View style={styles.bar}>
-        {unavailable ? (
+        {blok ? (
           <View style={[styles.buy, styles.disabled]}>
-            <Text style={styles.buyText}>{p.sotish_toxtatilgan ? "Hozircha sotish to‘xtatilgan" : p.stop_list || p.tugadi ? "Tugadi" : "Kafe yopiq"}</Text>
+            <Text style={styles.buyText}>{blok}</Text>
           </View>
         ) : (
           <>
@@ -250,10 +268,6 @@ function Toast({ text, onHide }: { text: string | null; onHide: () => void }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bgSoft },
-  metaPill: { alignSelf:"flex-start", backgroundColor:colors.secondaryBg, borderRadius:99, paddingHorizontal:11, paddingVertical:6, marginTop:10 },
-  metaPillText: { fontSize:11, fontWeight:"800", color:colors.textMuted },
-  mealMeta: { fontSize:12, color:colors.store, fontWeight:"700", marginTop:6 },
-  unavailableText: { fontSize:12, color:colors.sale, fontWeight:"900", marginTop:8 },
 
   imgWrap: {
     width: EKRAN, backgroundColor: colors.secondaryBg,

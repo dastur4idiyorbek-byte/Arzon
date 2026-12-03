@@ -8,6 +8,7 @@ type CartState = {
   add: (p: Product, olcham?: string | null, rang?: string | null) => void;
   changeQty: (key: string, d: number) => void;
   clear: () => void;
+  removeStore: (storeId: number) => void;
   keyOf: (l: CartLine) => string;
 };
 
@@ -53,6 +54,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   return (
     <Ctx.Provider
       value={{ lines, count, subtotal, add, changeQty, clear: () => setLines([]),
+               removeStore: (id) => setLines((prev) => prev.filter((l) => l.product.store_id !== id)),
                keyOf: (l) => key(l.product, l.olcham, l.rang) }}
     >
       {children}

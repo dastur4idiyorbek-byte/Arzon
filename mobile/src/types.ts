@@ -21,11 +21,15 @@ export type Product = {
   /** Omborda qolgan dona (null = cheksiz). */
   miqdor?: number | null;
   kategoriya?: string | null;
+  /** "yangi" | "bu" | "kamchilik" */
   holat_turi?: string | null;
   holat_izohi?: string | null;
+  /** Taom porsiyasi (faqat kafe). */
   porsiya?: string | null;
   tayyorlanish_daq?: number | null;
+  /** true = taom tugadi (stop-list). */
   stop_list?: boolean;
+  /** Do'kon obunasi tugagan: sotish to'xtatilgan. */
   sotish_toxtatilgan?: boolean;
 };
 
@@ -46,20 +50,101 @@ export type Order = {
   id: number;
   kod: string;
   jami_narx: number;
-  oldindan_summa?: number;
-  qoldiq_summa?: number;
-  qaytarilgan_summa?: number;
   holat: string;
   mahsulotlar: any[];
   yetkazish_turi?: string;
-  kuryer_tel?: string | null;
   store_id?: number;
-  /** "kutilmoqda" | "tasdiqlandi" | "rad_etildi" — chek holati. */
+  oldindan_summa?: number;
+  qoldiq_summa?: number;
+  qaytarilgan_summa?: number;
+  /** Quyidagilar backend `/api/orders` da hozircha yo'q bo'lishi mumkin — bo'lsa ko'rsatiladi. */
+  tolov_turi?: string | null;
   tolov_holati?: string | null;
-  /** Yuklangan chek rasmi (nisbiy manzil). */
+  hudud_nomi?: string | null;
+  yetkazish_vaqti?: string | null;
+  boshlanish_soati?: string | null;
+  mijoz_rad_etdi?: boolean;
   chek_rasm_url?: string | null;
-  tolov_rad_sababi?: string | null;
 };
+
+export type StoreLite = {
+  id: number;
+  nomi: string;
+  turi: "magazin" | "kafe" | string;
+  tarif_turi: "lite" | "pro" | "kafe" | string;
+  logo?: string | null;
+  ochiq?: boolean;
+  manzil?: string | null;
+  lokatsiya_lat?: number | null;
+  lokatsiya_lng?: number | null;
+  sotish_toxtatilgan?: boolean;
+};
+
+export type StoreDetail = StoreLite & {
+  boshqaruvchi_ismi?: string | null;
+  tel?: string | null;
+  ish_vaqti?: string | null;
+  tayyorlanish_vaqti?: number | null;
+  yetkazish_rejimi?: string;
+  kuryer_narxi?: number;
+};
+
+export type Hudud = {
+  id: number;
+  store_id?: number | null;
+  hudud_nomi: string;
+  vaqt_oraligi?: string | null;
+  boshlanish_soati?: string | null;
+  narx: number;
+  faol?: boolean;
+};
+
+export type PickupPoint = {
+  id: number;
+  nomi: string;
+  manzil: string;
+  ish_vaqti?: string | null;
+  rasm_url?: string | null;
+  lokatsiya_lat?: number | null;
+  lokatsiya_lng?: number | null;
+  google_maps_link?: string | null;
+  holat?: string;
+};
+
+export type TolovUsuli = {
+  id?: number;
+  turi: string;
+  nomi: string;
+  qiymat?: string | null;
+  egasi?: string | null;
+  qr_rasm_url?: string | null;
+  faol?: boolean;
+};
+
+/** Tovar holati belgisi (magazin tovarlari uchun). */
+export function holatBelgisi(p: Pick<Product, "holat_turi">): { text: string; tone: "ok" | "warn" | "bad" } | null {
+  const h = (p.holat_turi || "yangi").toLowerCase();
+  if (h === "yangi") return { text: "🆕 Yangi", tone: "ok" };
+  if (h === "bu" || h === "b/u" || h === "b_u" || h === "ishlatilgan") return { text: "🔄 B/U", tone: "warn" };
+  return { text: "⚠️ Kamchiligi bor", tone: "bad" };
+}
+
+export const HOLAT_TURLARI = [
+  { key: "yangi", label: "🆕 Yangi" },
+  { key: "bu", label: "🔄 B/U" },
+  { key: "kamchilik", label: "⚠️ Kamchiligi bor" },
+];
+
+export const TAOM_KATEGORIYALARI = ["Milliy taom", "Pitsa", "Fast-food", "Ichimlik", "Shirinlik"];
+
+/** Mahsulotni sotib olib bo'lmasligi sababi (null = mumkin). */
+export function sotibBolmaydi(p: Product, kafeOchiq = true): string | null {
+  if (p.sotish_toxtatilgan) return "Hozircha sotish to'xtatilgan";
+  if (p.stop_list) return "Tugadi";
+  if (!kafeOchiq) return "Kafe hozir yopiq";
+  if (p.miqdor != null && p.miqdor <= 0) return "Omborda qolmagan";
+  return null;
+}
 
 export function effPrice(p: Product): number {
   return p.sotuv_narxi != null ? p.sotuv_narxi : p.narxi;

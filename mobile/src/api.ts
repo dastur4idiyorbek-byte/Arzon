@@ -2,8 +2,8 @@
  * ARZON backend (FastAPI + Neon) bilan REST orqali ishlash.
  *
  * Backend O'ZGARMAYDI — bu native ilova undan API orqali foydalanadi.
- * Telegram orqali tasdiqlangan JWT token har bir himoyalangan so‘rovga
- * `Authorization: Bearer <token>` sifatida qo‘shiladi.
+ * Autentifikatsiya (JWT) 2-bosqichда qo'shiladi: token shu yerда saqlanadi
+ * va har so'rovга `Authorization: Bearer <token>` qo'shiladi.
  */
 import Constants from "expo-constants";
 

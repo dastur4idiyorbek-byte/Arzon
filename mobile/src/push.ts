@@ -56,7 +56,7 @@ export async function registerPush(): Promise<void> {
     );
     const token = tokenData.data;
     if (token) {
-      await api("/api/push/register", { method: "POST", body: { token } });
+      await api("/api/auth/me", { method: "PATCH", body: { expo_push_token: token } });
       registered = true;
     }
   } catch (e) {
@@ -68,7 +68,7 @@ export async function registerPush(): Promise<void> {
 export async function unregisterPush(): Promise<void> {
   registered = false;
   try {
-    await api("/api/push/register", { method: "DELETE" });
+    await api("/api/auth/me", { method: "PATCH", body: { expo_push_token: null } });
   } catch {
     // e'tiborsiz
   }

@@ -1,39 +1,25 @@
 /**
- * Admin paneli — do'kon tanlash + vositalar (4.1).
- * Do‘kon admini backendda mavjud boshqaruv imkoniyatlarini ishlatadi:
- * mahsulotlar, buyurtmalar, promo, profil, yetkazish va olib ketish punktlari.
+ * Do'kon paneli. Obuna tugagan (yoki do'kon to'xtatilgan) bo'lsa panel qulflanadi va
+ * «Obunani yangilash» / «Pro ga o'tish» ko'rsatiladi.
+ * Backend: GET /api/admin/stores.
  */
 import React, { useCallback, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
-import { Ionicons } from "@expo/vector-icons";
 import { api } from "../../api";
 import { colors, radius, spacing, font } from "../../theme";
-import { Screen, Loader, Empty } from "./PanelUI";
-
-type Store = { id: number; nomi: string; holat: string; turi:string; tarif_turi:string; obuna_tugashi?:string|null };
-
-const TOOLS: {
-  key: string;
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  screen: string;
-}[] = [
-  { key: "p", label: "Mahsulotlar", icon: "cube-outline", screen: "AdminProducts" },
-  { key: "o", label: "Buyurtmalar", icon: "receipt-outline", screen: "AdminOrders" },
-  { key: "pr", label: "Promo kod", icon: "pricetag-outline", screen: "AdminPromo" },
-  { key: "cfg", label: "Do‘kon sozlamalari", icon: "settings-outline", screen: "AdminStoreSettings" },
-  { key: "z", label: "Yetkazish hududlari", icon: "map-outline", screen: "AdminZones" },
-  { key: "pk", label: "Olib ketish punktlari", icon: "location-outline", screen: "AdminPickupPoints" },
-];
+import { Screen, Loader, Empty, Card } from "./PanelUI";
+import { PanelHome, PanelBolim } from "./PanelHome";
+import { PrimaryButton, Badge, sana } from "../../ui/Form";
+import { AdminStore, obunaTugagan } from "./useStore";
 
 export default function AdminHomeScreen({ navigation }: any) {
-  const [stores, setStores] = useState<Store[]>([]);
+  const [stores, setStores] = useState<AdminStore[]>([]);
   const [sel, setSel] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const { ok, data } = await api<Store[]>("/api/admin/stores");
+    const { ok, data } = await api<AdminStore[]>("/api/admin/stores");
     const list = ok && Array.isArray(data) ? data : [];
     setStores(list);
     setSel((cur) => cur ?? (list[0]?.id ?? null));
@@ -42,87 +28,77 @@ export default function AdminHomeScreen({ navigation }: any) {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   if (loading) return <Loader />;
-  if (!stores.length)
-    return <Empty text="Sizga biriktirilgan do'kon yo'q." />;
+  if (!stores.length) return <Empty text="Sizga biriktirilgan do'kon yo'q." />;
+  const store = stores.find((x) => x.id === sel) || stores[0];
+  const kafe = store.turi === "kafe";
+  const lock = obunaTugagan(store);
 
-  const store = stores.find((s) => s.id === sel) || stores[0];
-  const expired = !!store.obuna_tugashi && new Date(store.obuna_tugashi).getTime() < Date.now();
-  const locked = store.holat !== "faol" || expired;
+  const picker = stores.length > 1 && (
+    <View style={s.picker}>
+      {stores.map((x) => (
+        <TouchableOpacity key={x.id} onPress={() => setSel(x.id)} style={[s.pill, x.id === store.id && s.pillOn]}>
+          <Text style={[s.pillText, x.id === store.id && { color: "#fff" }]}>{x.nomi}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+
+  if (lock) {
+    return (
+      <Screen style={{ backgroundColor: colors.bgSoft }}>
+        {picker}
+        <Card style={{ alignItems: "center", paddingVertical: 28 }}>
+          <Text style={{ fontSize: 44 }}>🔒</Text>
+          <Text style={s.h2}>{store.nomi}: panel qulflangan</Text>
+          <Text style={s.muted}>
+            {store.holat !== "faol" ? "Do'kon vaqtincha to'xtatilgan." : `Obuna muddati ${sana(store.obuna_tugashi)} da tugagan.`}
+            {"\n"}Tovarlaringiz sotuvdan vaqtincha to'xtatilgan. Davom etish uchun obunani yangilang.
+          </Text>
+          <View style={{ height: 16 }} />
+          <View style={{ alignSelf: "stretch", gap: 10 }}>
+            <PrimaryButton label="Obunani yangilash" tone="store"
+              onPress={() => navigation.navigate("BecomeSeller", { sorov_turi: "yangilash", tarif_turi: store.tarif_turi })} />
+            {store.tarif_turi === "lite" && (
+              <PrimaryButton label="⭐ Pro tarifga o'tish"
+                onPress={() => navigation.navigate("BecomeSeller", { sorov_turi: "pro_otish", tarif_turi: "pro" })} />
+            )}
+          </View>
+        </Card>
+      </Screen>
+    );
+  }
+
+  const bolimlar: PanelBolim[] = [
+    { key: "AdminProfile", label: "Do'kon profili", izoh: kafe ? "Rasm, manzil, ochiq/yopiq, tayyorlanish vaqti" : "1:1 rasm, boshqaruvchi, manzil, GPS, ish vaqti", icon: "storefront-outline", rang: colors.store },
+    { key: "AdminPayments", label: "Mening to'lov usullarim", izoh: "Karta, telefon, QR rasm", icon: "card-outline", rang: colors.gold },
+    { key: "AdminDelivery", label: "Yetkazish sozlamasi", izoh: "O'zim yetkazaman yoki ARZON kuryeri", icon: "bicycle-outline", rang: colors.info },
+    { key: "AdminProducts", label: kafe ? "Taomlar" : "Mahsulotlar", izoh: "Qo'shish, tahrirlash, o'chirish", icon: "cube-outline", rang: colors.brand },
+    { key: "AdminOrders", label: "Buyurtmalar", izoh: "Chek, AI xulosa, qabul qilish", icon: "receipt-outline", rang: colors.store },
+    { key: "AdminVerify", label: "Punktda kod tekshirish", izoh: "Mijoz kodini tasdiqlash", icon: "key-outline", rang: colors.info },
+    { key: "AdminPickups", label: "Punktlar", izoh: "Olib ketish punktlari (rasm + GPS)", icon: "location-outline", rang: colors.brand },
+    { key: "AdminPromo", label: "Promo kodlar", izoh: "Yaratish, ro'yxat, o'chirish", icon: "pricetag-outline", rang: colors.sale },
+    { key: "AdminStats", label: "Statistika", izoh: "Buyurtmalar va tushum", icon: "stats-chart-outline", rang: colors.info },
+  ];
 
   return (
-    <Screen>
-      {stores.length > 1 && (
-        <View style={styles.picker}>
-          {stores.map((s) => (
-            <TouchableOpacity
-              key={s.id}
-              onPress={() => setSel(s.id)}
-              style={[styles.pill, s.id === sel && styles.pillActive]}
-            >
-              <Text style={[styles.pillText, s.id === sel && styles.pillTextActive]}>
-                {s.nomi}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      )}
-
-      <View style={styles.hero}>
-        <Text style={styles.storeName}>🏬 {store.nomi}</Text>
-        <Text style={styles.holat}>Holat: {store.holat}</Text>
-        <Text style={styles.balLabel}>Tarif: {String(store.tarif_turi||"lite").toUpperCase()}</Text>
-        <Text style={styles.bal}>{store.obuna_tugashi ? `Obuna: ${new Date(store.obuna_tugashi).toLocaleDateString()}` : "Obuna muddati belgilanmagan"}</Text>
+    <View style={{ flex: 1 }}>
+      {picker}
+      <View style={s.status}>
+        <Badge text={`${store.tarif_turi.toUpperCase()} tarif`} tone="info" />
+        <Text style={s.muted}>Obuna: {sana(store.obuna_tugashi)} gacha</Text>
       </View>
-
-      {locked ? <View style={styles.locked}><Ionicons name="lock-closed" size={26} color={colors.sale}/><Text style={styles.lockTitle}>{expired?"Obuna muddati tugagan":"Do‘kon vaqtincha to‘xtatilgan"}</Text><Text style={styles.lockText}>{expired?"Do‘kon boshqaruvini davom ettirish uchun obunani yangilang.":"Do‘kon platforma tomonidan vaqtincha to‘xtatilgan. Superadmin bilan bog‘laning."}</Text>{expired&&<TouchableOpacity style={styles.renew} onPress={()=>navigation.navigate("BecomeSeller",{sorovTuri:"yangilash",dokonTuri:store.turi,tarifTuri:store.tarif_turi,dokonNomi:store.nomi})}><Text style={styles.renewText}>Obunani yangilash</Text></TouchableOpacity>}</View> : <>
-        {store.tarif_turi==="lite"&&<TouchableOpacity style={styles.upgrade} onPress={()=>navigation.navigate("BecomeSeller",{sorovTuri:"pro_otish",dokonTuri:store.turi,tarifTuri:"pro",dokonNomi:store.nomi})}><Ionicons name="sparkles-outline" size={18} color={colors.brand}/><Text style={styles.upgradeText}>Pro tarifga o‘tish</Text><Ionicons name="chevron-forward" size={17} color={colors.brand}/></TouchableOpacity>}
-        <View style={styles.grid}>
-        {TOOLS.map((t) => (
-          <TouchableOpacity
-            key={t.key}
-            style={styles.tool}
-            onPress={() =>
-              navigation.navigate(t.screen, { storeId: store.id, storeNomi: store.nomi })
-            }
-          >
-            <Ionicons name={t.icon} size={26} color={colors.brand} />
-            <Text style={styles.toolText}>{t.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </View></>}
-    </Screen>
+      <PanelHome sarlavha={`🛠 ${store.nomi}`} bolimlar={bolimlar}
+        onSelect={(key) => navigation.navigate(key, { storeId: store.id, store, storeNomi: store.nomi })} />
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  upgrade:{flexDirection:"row",alignItems:"center",gap:9,backgroundColor:colors.brandSoft,borderRadius:12,padding:14,marginBottom:14},
-  upgradeText:{flex:1,color:colors.brand,fontWeight:"900"},
-  locked:{backgroundColor:colors.saleSoft,borderRadius:radius.lg,padding:18,alignItems:"center",gap:8},
-  lockTitle:{fontSize:16,fontWeight:"900",color:colors.text},
-  lockText:{fontSize:12,color:colors.textMuted,textAlign:"center",lineHeight:18},
-  renew:{backgroundColor:colors.brand,borderRadius:11,paddingHorizontal:18,paddingVertical:12,marginTop:5},
-  renewText:{color:"#fff",fontWeight:"900"},
-  picker: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: spacing.md },
-  pill: {
-    paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999,
-    backgroundColor: colors.secondaryBg,
-  },
-  pillActive: { backgroundColor: colors.store },
-  pillText: { color: colors.textMuted, fontWeight: "700" },
-  pillTextActive: { color: "#fff" },
-  hero: {
-    backgroundColor: colors.cardTop, borderWidth: 1, borderColor: colors.line,
-    borderRadius: radius.lg, padding: spacing.xl, marginBottom: spacing.lg,
-  },
-  storeName: { fontSize: font.h1, fontWeight: "800", color: colors.store },
-  holat: { color: colors.textMuted, marginTop: 2 },
-  balLabel: { color: colors.textMuted, marginTop: 14, fontSize: 12 },
-  bal: { fontSize: 26, fontWeight: "800", color: colors.gold },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  tool: {
-    width: "47%", flexGrow: 1, backgroundColor: colors.bg, borderWidth: 1,
-    borderColor: colors.line, borderRadius: radius.lg, paddingVertical: 22,
-    alignItems: "center", gap: 8,
-  },
-  toolText: { fontWeight: "700", color: colors.text },
+const s = StyleSheet.create({
+  picker: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: spacing.lg, paddingBottom: 0, backgroundColor: colors.bgSoft },
+  pill: { paddingHorizontal: 14, height: 36, borderRadius: radius.pill, backgroundColor: colors.secondaryBg, justifyContent: "center" },
+  pillOn: { backgroundColor: colors.store },
+  pillText: { fontWeight: "700", color: colors.textMuted },
+  status: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: spacing.lg, paddingTop: spacing.md, backgroundColor: colors.bgSoft },
+  h2: { fontSize: font.h2, fontWeight: "800", color: colors.text, marginTop: 6, textAlign: "center" },
+  muted: { color: colors.textMuted, fontSize: font.small, textAlign: "center", marginTop: 6 },
 });

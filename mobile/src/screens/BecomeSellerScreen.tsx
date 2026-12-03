@@ -1,80 +1,213 @@
-import React, { useEffect, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Image, Alert, ActivityIndicator } from "react-native";
-import * as ImagePicker from "expo-image-picker";
-import { Ionicons } from "@expo/vector-icons";
-import { api, API_URL, authHeader, xatoMatni } from "../api";
-import { useAuth } from "../auth/AuthContext";
+/**
+ * Sotuvchi bo'lish (KYC): tarif, F.I.Sh., pasport oldi/orqa + selfi, do'kon ma'lumotlari va obuna cheki.
+ * Backend: GET /api/tariflar, GET /api/platform/tolov-usullari,
+ *          POST /api/super-admin/seller-requests, POST /api/super-admin/seller-requests/{id}/chek.
+ * Admin paneldan `route.params.sorov_turi` = "yangilash" | "pro_otish" bilan ham ochiladi.
+ */
+import React, { useCallback, useEffect, useState } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, Alert, Image } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
+import * as Clipboard from "expo-clipboard";
+import { api, money, xatoMatni } from "../api";
 import { colors, radius, spacing, font, border } from "../theme";
+import { useAuth } from "../auth/AuthContext";
+import { TolovUsuli, toliqUrl } from "../types";
+import { Screen, Card, Loader } from "./panels/PanelUI";
+import { Input, ImageField, Chips, Label, PrimaryButton, Badge } from "../ui/Form";
+import { pickImage, uploadChek, Picked } from "../upload";
+import { joriyJoy } from "../location";
 
-type Tariff={id:number;turi:string;nomi:string;mahsulot_limiti:number|null;oylik_narx:number};
-type Picked={uri:string;name:string;type:string};
-type PlatformPay={id:number;turi:string;nomi:string;qiymat?:string|null;egasi?:string|null;qr_rasm_url?:string|null};
+type Tarif = { id: number; turi: string; nomi: string; mahsulot_limiti: number | null; oylik_narx: number };
+type Sorov = { id: number; sorov_turi: string; tarif_turi: string; dokon_nomi: string; holat: string; chek_rasm_url: string | null; ai_xulosasi: string | null };
 
-export default function BecomeSellerScreen({navigation,route}:any) {
- const {user}=useAuth();
- const sorovTuri: "yangi"|"yangilash"|"pro_otish" = route.params?.sorovTuri || "yangi";
- const initialKind: "magazin"|"kafe" = route.params?.dokonTuri === "kafe" ? "kafe" : "magazin";
- const [tariffs,setTariffs]=useState<Tariff[]>([]);
- const [platformPays,setPlatformPays]=useState<PlatformPay[]>([]);
- const [plan,setPlan]=useState<Tariff|null>(null);
- const [kind,setKind]=useState<"magazin"|"kafe">(initialKind);
- const [fish,setFish]=useState(user?.ism||""); const [tel,setTel]=useState(user?.tel||""); const [store,setStore]=useState(route.params?.dokonNomi||""); const [address,setAddress]=useState(route.params?.manzil||""); const [hours,setHours]=useState(route.params?.ishVaqti||"");
- const [passportFront,setPassportFront]=useState<Picked|null>(null); const [passportBack,setPassportBack]=useState<Picked|null>(null); const [selfie,setSelfie]=useState<Picked|null>(null); const [storePhoto,setStorePhoto]=useState<Picked|null>(null); const [receipt,setReceipt]=useState<Picked|null>(null);
- const [busy,setBusy]=useState(false);
- useEffect(()=>{api<Tariff[]>("/api/tariflar").then(r=>{if(r.ok&&Array.isArray(r.data)){setTariffs(r.data);const preferred=r.data.find((t:Tariff)=>t.turi===(route.params?.tarifTuri||"lite"));setPlan(preferred||r.data[0]||null);}});if(user)api<PlatformPay[]>("/api/platform/tolov-usullari").then(r=>{if(r.ok)setPlatformPays(r.data||[]);});},[user]);
- const available=tariffs.filter(t=>kind==="kafe"?t.turi==="kafe":t.turi==="lite"||t.turi==="pro");
- async function pick(setter:(v:Picked|null)=>void, square=false) {
-   const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:ImagePicker.MediaTypeOptions.Images,quality:0.82,allowsEditing:square,aspect:square?[1,1]:undefined});
-   if(!result.canceled&&result.assets[0]) {const a=result.assets[0];setter({uri:a.uri,name:a.fileName||"image.jpg",type:a.mimeType||"image/jpeg"});}
- }
- async function upload(file:Picked, privateFile:boolean) {
-   const form=new FormData(); form.append("rasm",{uri:file.uri,name:file.name,type:file.type} as any);
-   const response=await fetch(`${API_URL}/api/media/upload?maxfiy=${privateFile}`,{method:"POST",headers:authHeader(),body:form});
-   const data=await response.json().catch(()=>null);
-   if(!response.ok||!data?.url) throw new Error(data?.detail||"Rasm yuklanmadi.");
-   return data.url as string;
- }
- async function submit(){
-   if(!user){navigation.navigate("Login");return;}
-   if(!plan||!fish.trim()||!tel.trim()||!store.trim()||!passportFront||!passportBack||!selfie||!receipt||(kind==="magazin"&&plan.turi==="pro"&&!storePhoto)||(kind==="kafe"&&!storePhoto)){
-     Alert.alert("Ma’lumotlar yetarli emas","Ism-familiya, telefon, do‘kon nomi, tarif, pasportning ikki tomoni, pasport bilan selfi, do‘kon rasmi (Pro/Kafe) va to‘lov chekini kiriting.");return;
-   }
-   setBusy(true);
-   try{
-     const [front,back,face,logo]=await Promise.all([upload(passportFront,true),upload(passportBack,true),upload(selfie,true),storePhoto?upload(storePhoto,false):Promise.resolve(null)]);
-     const created=await api<{id:number}>("/api/super-admin/seller-requests",{method:"POST",body:{
-       sorov_turi:sorovTuri,tarif_id:plan.id,tarif_turi:plan.turi,dokon_turi:kind,fish:fish.trim(),tel:tel.trim(),dokon_nomi:store.trim(),
-       manzil:address.trim()||null,ish_vaqti:hours.trim()||null,dokon_rasm_url:logo,pasport_oldi_url:front,pasport_orqa_url:back,selfi_pasport_url:face
-     }});
-     const requestId=created.data?.id;
-     if(!created.ok||!requestId) throw new Error(xatoMatni(created.status,created.data));
-     // The backend receipt endpoint expects a multipart field named "chek".
-     const form=new FormData();form.append("chek",{uri:receipt.uri,name:receipt.name,type:receipt.type} as any);
-     const res=await fetch(`${API_URL}/api/super-admin/seller-requests/${requestId}/chek`,{method:"POST",headers:authHeader(),body:form});
-     if(!res.ok) throw new Error("Ariza yuborildi, ammo chekni biriktirishda xatolik yuz berdi.");
-     Alert.alert("Ariza yuborildi","Arizangiz va to‘lov cheki ko‘rib chiqish uchun yuborildi.",[{text:"Yaxshi",onPress:()=>navigation.goBack()}]);
-   }catch(e:any){Alert.alert("Yuborilmadi",e?.message||"Qayta urinib ko‘ring.");}
-   finally{setBusy(false);}
- }
- if(!user)return <View style={styles.center}><Text style={styles.title}>Avval Telegram orqali kiring</Text><TouchableOpacity style={styles.primary} onPress={()=>navigation.navigate("Login")}><Text style={styles.primaryText}>Telegram bilan kirish</Text></TouchableOpacity></View>;
- return <ScrollView style={styles.page} contentContainerStyle={{padding:18,paddingBottom:40}}>
-   <Text style={styles.title}>{sorovTuri==="yangilash"?"Obunani yangilash":sorovTuri==="pro_otish"?"Pro tarifga o‘tish":"ARZON’da sotuvchi bo‘ling"}</Text><Text style={styles.subtitle}>Tarifni tanlang va arizani yuboring. Shaxsni tasdiqlovchi hujjatlar maxfiy saqlanadi.</Text>
-   <Text style={styles.label}>Faoliyat turi</Text><View style={styles.row}><Choice title="Do‘kon" active={kind==="magazin"} onPress={()=>{setKind("magazin");setPlan(null);}}/><Choice title="Kafe / restoran" active={kind==="kafe"} onPress={()=>{setKind("kafe");setPlan(null);}}/></View>
-   <Text style={styles.label}>Obuna tarifi</Text>{available.map(t=><TouchableOpacity key={t.id} onPress={()=>setPlan(t)} style={[styles.tariff,plan?.id===t.id&&styles.tariffOn]}><View style={{flex:1}}><Text style={styles.tariffName}>{t.nomi}</Text><Text style={styles.muted}>{t.mahsulot_limiti?`${t.mahsulot_limiti} tagacha mahsulot`:"Cheklanmagan mahsulot"}</Text></View><Text style={styles.price}>{t.oylik_narx.toLocaleString("en-US")} so‘m</Text><Ionicons name={plan?.id===t.id?"radio-button-on":"radio-button-off"} color={colors.brand} size={20}/></TouchableOpacity>)}
-   <Text style={styles.label}>Shaxsiy ma’lumotlar</Text><Field value={fish} set={setFish} placeholder="F.I.Sh."/><Field value={tel} set={setTel} placeholder="Telefon raqami" keyboard="phone-pad"/>
-   <Text style={styles.label}>Do‘kon ma’lumotlari</Text><Field value={store} set={setStore} placeholder="Do‘kon / kafe nomi"/><Field value={address} set={setAddress} placeholder="Manzil (ixtiyoriy)"/><Field value={hours} set={setHours} placeholder="Ish vaqti (ixtiyoriy)"/>
-   {(kind==="kafe"||plan?.turi==="pro")&&<PickButton title="Do‘konning kvadrat rasmi" file={storePhoto} onPress={()=>pick(setStorePhoto,true)}/>}
-   <Text style={styles.label}>Shaxsni tasdiqlash</Text>
-   <PickButton title="Pasport old tomoni" file={passportFront} onPress={()=>pick(setPassportFront)}/>
-   <PickButton title="Pasport orqa tomoni" file={passportBack} onPress={()=>pick(setPassportBack)}/>
-   <PickButton title="Pasport bilan selfi" file={selfie} onPress={()=>pick(setSelfie)}/>
-   <Text style={styles.label}>Obuna to‘lovi</Text>
-   {platformPays.length===0?<Text style={styles.muted}>Platforma to‘lov usullari hozircha ko‘rsatilmagan. Admin bilan bog‘laning.</Text>:platformPays.map(p=><View key={p.id} style={styles.payCard}><Text style={styles.tariffName}>{p.nomi}</Text>{!!p.qiymat&&<Text style={styles.price}>{p.qiymat}</Text>}{!!p.egasi&&<Text style={styles.muted}>{p.egasi}</Text>}{!!p.qr_rasm_url&&<Image source={{uri:p.qr_rasm_url.startsWith("http")?p.qr_rasm_url:API_URL+p.qr_rasm_url}} style={styles.qr}/>}</View>)}
-   <PickButton title="To‘lov chekini tanlang" file={receipt} onPress={()=>pick(setReceipt)}/>
-   <TouchableOpacity style={[styles.primary,busy&&{opacity:.6}]} onPress={submit} disabled={busy}>{busy?<ActivityIndicator color="#fff"/>:<Ionicons name="send" size={18} color="#fff"/>}<Text style={styles.primaryText}>{busy?"Yuborilmoqda...":"Arizani yuborish"}</Text></TouchableOpacity>
- </ScrollView>;
+const HOLAT: Record<string, [string, "ok" | "warn" | "bad"]> = {
+  kutilmoqda: ["⏳ Ko'rib chiqilmoqda", "warn"], tasdiqlandi: ["✅ Tasdiqlandi", "ok"], rad_etildi: ["❌ Rad etildi", "bad"],
+};
+
+export default function BecomeSellerScreen({ route, navigation }: any) {
+  const { user } = useAuth();
+  const sorovTuri: string = route?.params?.sorov_turi || "yangi";
+  const [tariflar, setTariflar] = useState<Tarif[]>([]);
+  const [usullar, setUsullar] = useState<TolovUsuli[]>([]);
+  const [mine, setMine] = useState<Sorov[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [tarifId, setTarifId] = useState<number | null>(route?.params?.tarif_turi ? null : null);
+  const [fish, setFish] = useState(user?.ism || "");
+  const [tel, setTel] = useState(user?.tel || "");
+  const [oldi, setOldi] = useState<string | null>(null);
+  const [orqa, setOrqa] = useState<string | null>(null);
+  const [selfi, setSelfi] = useState<string | null>(null);
+  const [dokonNomi, setDokonNomi] = useState("");
+  const [manzil, setManzil] = useState("");
+  const [ishVaqti, setIshVaqti] = useState("");
+  const [rasm, setRasm] = useState<string | null>(null);
+  const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
+  const [chek, setChek] = useState<Picked | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const [t, u, m] = await Promise.all([
+      api<Tarif[]>("/api/tariflar"),
+      api<TolovUsuli[]>("/api/platform/tolov-usullari"),
+      api<Sorov[]>("/api/super-admin/seller-requests/mine"),
+    ]);
+    const list = t.ok && Array.isArray(t.data) ? t.data : [];
+    setTariflar(list);
+    setUsullar(u.ok && Array.isArray(u.data) ? u.data : []);
+    setMine(m.ok && Array.isArray(m.data) ? m.data : []);
+    const want = route?.params?.tarif_turi as string | undefined;
+    setTarifId((cur) => cur ?? (want ? list.find((x) => x.turi === want)?.id : undefined) ?? list[0]?.id ?? null);
+    setLoading(false);
+  }, [route?.params?.tarif_turi]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+  useEffect(() => { if (user) { setFish((v) => v || user.ism || ""); setTel((v) => v || user.tel || ""); } }, [user]);
+
+  if (loading) return <Loader />;
+  const tarif = tariflar.find((t) => t.id === tarifId) || null;
+  const turi = tarif?.turi || "lite";
+  const toliq = turi === "pro" || turi === "kafe";
+
+  async function joylashuv() {
+    const j = await joriyJoy();
+    if (!j) return Alert.alert("Ruxsat kerak", "Joylashuvga ruxsat bering.");
+    setGps({ lat: j.lat, lng: j.lng });
+    if (j.manzil && !manzil) setManzil(j.manzil);
+  }
+
+  async function yubor() {
+    if (!tarif) return Alert.alert("Tarif", "Tarifni tanlang.");
+    if (!fish.trim() || !tel.trim() || !dokonNomi.trim()) return Alert.alert("Diqqat", "F.I.Sh., telefon va do'kon nomini kiriting.");
+    if (!oldi || !orqa || !selfi) return Alert.alert("Pasport", "Pasport oldi, orqa va selfi rasmlari majburiy.");
+    if (toliq && !rasm) return Alert.alert("Do'kon rasmi", "Do'kon uchun 1:1 rasm yuklang.");
+    if (!chek) return Alert.alert("Chek", "Obuna to'lovi chekini yuklang.");
+    setBusy(true);
+    const { ok, status, data } = await api<{ id: number }>("/api/super-admin/seller-requests", {
+      method: "POST",
+      body: {
+        sorov_turi: sorovTuri, tarif_id: tarif.id, tarif_turi: turi, dokon_turi: turi === "kafe" ? "kafe" : "magazin",
+        fish: fish.trim(), tel: tel.trim(), dokon_nomi: dokonNomi.trim(),
+        manzil: manzil.trim() || null, ish_vaqti: ishVaqti.trim() || null, dokon_rasm_url: toliq ? rasm : null,
+        lokatsiya_lat: gps?.lat ?? null, lokatsiya_lng: gps?.lng ?? null,
+        pasport_oldi_url: oldi, pasport_orqa_url: orqa, selfi_pasport_url: selfi,
+      },
+    });
+    if (!ok || !data) { setBusy(false); return Alert.alert("Yuborilmadi", xatoMatni(status, data)); }
+    const c = await uploadChek(`/api/super-admin/seller-requests/${data.id}/chek`, chek);
+    setBusy(false);
+    Alert.alert(c.ok ? "✅ Ariza yuborildi" : "Ariza yuborildi, chek yuklanmadi",
+      c.ok ? "Super-admin arizangizni ko'rib chiqadi. Tasdiqlansa, do'koningiz ochiladi."
+        : "Chekni pastdagi «Mening arizalarim» bo'limidan qayta yuklang.",
+      [{ text: "OK", onPress: () => load() }]);
+    setChek(null);
+  }
+
+  async function chekKeyin(id: number) {
+    const a = await pickImage(false);
+    if (!a) return;
+    const c = await uploadChek(`/api/super-admin/seller-requests/${id}/chek`, a);
+    Alert.alert(c.ok ? "✅ Chek yuklandi" : "Yuklanmadi", c.ok ? "" : xatoMatni(c.status, c.data));
+    load();
+  }
+
+  return (
+    <Screen style={{ backgroundColor: colors.bgSoft }}>
+      <Text style={s.h1}>🏪 {sorovTuri === "yangilash" ? "Obunani yangilash" : sorovTuri === "pro_otish" ? "Pro tarifga o'tish" : "Sotuvchi bo'lish"}</Text>
+
+      <Label>Tarif</Label>
+      {tariflar.length === 0 && <Text style={s.muted}>Tariflar topilmadi.</Text>}
+      {tariflar.map((t) => (
+        <TouchableOpacity key={t.id} onPress={() => setTarifId(t.id)} style={[s.tarif, t.id === tarifId && s.tarifOn]}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.tarifNomi}>{t.nomi} <Text style={s.muted}>({t.turi.toUpperCase()})</Text></Text>
+            <Text style={s.muted}>{t.mahsulot_limiti == null ? "Cheksiz mahsulot" : `${t.mahsulot_limiti} tagacha mahsulot`}</Text>
+          </View>
+          <Text style={s.narx}>{money(t.oylik_narx)} / oy</Text>
+        </TouchableOpacity>
+      ))}
+
+      <Card style={{ marginTop: spacing.md }}>
+        <Input label="F.I.Sh." value={fish} onChangeText={setFish} placeholder="Familiya Ism Sharif" />
+        <Input label="Telefon" value={tel} onChangeText={setTel} keyboardType="phone-pad" placeholder="+996 ..." />
+        <Input label={turi === "kafe" ? "Kafe nomi" : "Do'kon nomi"} value={dokonNomi} onChangeText={setDokonNomi} />
+        <View style={s.imgRow}>
+          <ImageField label="Pasport oldi" value={oldi} onChange={setOldi} maxfiy />
+          <ImageField label="Pasport orqa" value={orqa} onChange={setOrqa} maxfiy />
+          <ImageField label="Selfi" value={selfi} onChange={setSelfi} maxfiy />
+        </View>
+        <Text style={s.hint}>🔒 Pasport rasmlari maxfiy saqlanadi — faqat super-admin ko'ra oladi.</Text>
+      </Card>
+
+      {toliq && (
+        <Card>
+          <ImageField label="Do'kon rasmi (1:1)" value={rasm} onChange={setRasm} kvadrat size={120} />
+          <Input label="Manzil" value={manzil} onChangeText={setManzil} />
+          <TouchableOpacity onPress={joylashuv} style={s.gpsBtn}>
+            <Text style={s.gpsText}>{gps ? `📍 ${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)}` : "📍 Joylashuvni yuborish"}</Text>
+          </TouchableOpacity>
+          <Input label="Ish vaqti" value={ishVaqti} onChangeText={setIshVaqti} placeholder="09:00–21:00" />
+        </Card>
+      )}
+
+      <Card>
+        <Text style={s.h2}>Obuna to'lovi{tarif ? ` — ${money(tarif.oylik_narx)}` : ""}</Text>
+        {usullar.length === 0 && <Text style={s.muted}>Platforma to'lov usullari hozircha yo'q.</Text>}
+        {usullar.map((u) => (
+          <View key={u.id} style={s.usul}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.tarifNomi}>{u.nomi}</Text>
+              {u.egasi ? <Text style={s.muted}>{u.egasi}</Text> : null}
+              {u.qiymat ? (
+                <TouchableOpacity onPress={async () => { await Clipboard.setStringAsync(u.qiymat!); Alert.alert("✅ Nusxalandi", u.qiymat!); }}>
+                  <Text style={s.qiymat}>{u.qiymat}  ⧉</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+            {u.qr_rasm_url ? <Image source={{ uri: toliqUrl(u.qr_rasm_url)! }} style={s.qr} /> : null}
+          </View>
+        ))}
+        <TouchableOpacity style={s.chekBtn} onPress={async () => { const a = await pickImage(false); if (a) setChek(a); }}>
+          {chek ? <Image source={{ uri: chek.uri }} style={s.chekImg} /> : <Text style={s.gpsText}>🧾 Chek rasmini yuklash</Text>}
+        </TouchableOpacity>
+      </Card>
+
+      <PrimaryButton label="Arizani yuborish" onPress={yubor} busy={busy} tone="store" />
+
+      {mine.length > 0 && (
+        <View style={{ marginTop: spacing.xl }}>
+          <Text style={s.h2}>Mening arizalarim</Text>
+          {mine.map((m) => {
+            const [text, tone] = HOLAT[m.holat] || [m.holat, "warn"];
+            return (
+              <Card key={m.id}>
+                <Text style={s.tarifNomi}>{m.dokon_nomi} · {m.tarif_turi.toUpperCase()}</Text>
+                <Badge text={text} tone={tone as any} />
+                {m.holat === "kutilmoqda" && !m.chek_rasm_url && (
+                  <TouchableOpacity onPress={() => chekKeyin(m.id)} style={[s.gpsBtn, { marginTop: 8 }]}><Text style={s.gpsText}>🧾 Chek yuklash</Text></TouchableOpacity>
+                )}
+              </Card>
+            );
+          })}
+        </View>
+      )}
+    </Screen>
+  );
 }
-function Choice({title,active,onPress}:{title:string;active:boolean;onPress:()=>void}){return <TouchableOpacity onPress={onPress} style={[styles.choice,active&&styles.choiceOn]}><Text style={[styles.choiceText,active&&{color:"#fff"}]}>{title}</Text></TouchableOpacity>}
-function Field({value,set,placeholder,keyboard="default"}:any){return <TextInput value={value} onChangeText={set} placeholder={placeholder} keyboardType={keyboard} placeholderTextColor={colors.textFaint} style={styles.input}/>;}
-function PickButton({title,file,onPress}:any){return <TouchableOpacity onPress={onPress} style={styles.pick}>{file?<Image source={{uri:file.uri}} style={styles.thumb}/>:<View style={styles.thumbEmpty}><Ionicons name="image-outline" size={20} color={colors.brand}/></View>}<Text style={styles.pickText}>{file?"Rasm tanlandi":title}</Text><Ionicons name="chevron-forward" size={17} color={colors.textFaint}/></TouchableOpacity>}
-const styles=StyleSheet.create({page:{flex:1,backgroundColor:colors.bgSoft},center:{flex:1,justifyContent:"center",padding:24,gap:18},title:{fontSize:23,fontWeight:"900",color:colors.text},subtitle:{color:colors.textMuted,lineHeight:20,marginTop:7,marginBottom:16},label:{fontSize:14,fontWeight:"900",color:colors.text,marginTop:18,marginBottom:9},row:{flexDirection:"row",gap:9},choice:{flex:1,padding:13,borderRadius:12,backgroundColor:colors.bg,alignItems:"center",...border.hair},choiceOn:{backgroundColor:colors.brand,borderColor:colors.brand},choiceText:{fontWeight:"800",color:colors.text},tariff:{backgroundColor:colors.bg,borderRadius:14,padding:14,flexDirection:"row",alignItems:"center",gap:10,marginBottom:8,...border.hair},payCard:{backgroundColor:colors.bg,borderRadius:13,padding:13,marginBottom:8,...border.hair},qr:{width:140,height:140,resizeMode:"contain",marginTop:9,alignSelf:"center"},tariffOn:{borderColor:colors.brand,borderWidth:1.5},tariffName:{fontWeight:"900",color:colors.text},muted:{fontSize:11,color:colors.textMuted,marginTop:3},price:{fontSize:13,fontWeight:"900",color:colors.brand},input:{height:49,borderRadius:12,backgroundColor:colors.bg,paddingHorizontal:14,color:colors.text,marginBottom:9,...border.hair},pick:{backgroundColor:colors.bg,borderRadius:13,padding:10,flexDirection:"row",alignItems:"center",gap:11,marginBottom:8,...border.hair},thumb:{width:42,height:42,borderRadius:9},thumbEmpty:{width:42,height:42,borderRadius:9,backgroundColor:colors.brandSoft,alignItems:"center",justifyContent:"center"},pickText:{flex:1,fontSize:12,fontWeight:"700",color:colors.text},primary:{marginTop:22,minHeight:52,borderRadius:14,backgroundColor:colors.brand,flexDirection:"row",gap:9,alignItems:"center",justifyContent:"center"},primaryText:{color:"#fff",fontWeight:"900"}});
+
+const s = StyleSheet.create({
+  h1: { fontSize: font.h1, fontWeight: "900", color: colors.text, marginBottom: spacing.md },
+  h2: { fontSize: font.h2, fontWeight: "800", color: colors.text, marginBottom: 8 },
+  muted: { color: colors.textMuted, fontSize: font.small },
+  hint: { color: colors.textMuted, fontSize: font.tiny },
+  tarif: { flexDirection: "row", alignItems: "center", backgroundColor: colors.bg, borderRadius: radius.lg, padding: 14, marginBottom: 8, ...border.hair },
+  tarifOn: { borderColor: colors.brand, borderWidth: 2, backgroundColor: colors.brandSoft },
+  tarifNomi: { color: colors.text, fontWeight: "800", fontSize: font.body },
+  narx: { color: colors.brandDark, fontWeight: "900" },
+  imgRow: { flexDirection: "row", gap: 10 },
+  gpsBtn: { height: 46, borderRadius: radius.md, backgroundColor: colors.infoSoft, alignItems: "center", justifyContent: "center", marginBottom: spacing.md },
+  gpsText: { color: colors.info, fontWeight: "800" },
+  usul: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.lineSoft },
+  qiymat: { color: colors.brandDark, fontWeight: "800", marginTop: 2 },
+  qr: { width: 72, height: 72, borderRadius: radius.sm },
+  chekBtn: { height: 120, marginTop: 12, borderRadius: radius.md, backgroundColor: colors.secondaryBg, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  chekImg: { width: "100%", height: "100%" },
+});

@@ -1,182 +1,106 @@
 /**
- * Admin — promo kodlar (4.1).
- *
- * Mijoz savatda kodni kiritsa, shu do'kon mahsulotlariga chegirma tushadi.
- * Kod + foiz + muddat belgilanadi; muddat qo'yilsa mijozda taymer ko'rinadi.
+ * Do'kon admini — promo kodlar: yaratish, ro'yxat, o'chirish.
+ * Backend: POST/GET /api/admin/stores/{id}/promo, DELETE /api/admin/promo/{id}.
  */
 import React, { useCallback, useState } from "react";
-import {
-  View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Alert,
-} from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, Text, StyleSheet, Alert, TouchableOpacity } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
-import { api } from "../../api";
-import { colors, radius, spacing, font, shadow, border } from "../../theme";
-import { Btn } from "./PanelUI";
+import { api, xatoMatni } from "../../api";
+import { colors, radius, font, border } from "../../theme";
+import { Screen, Card, Loader, Empty } from "./PanelUI";
+import { Input, Chips, Label, PrimaryButton, sana } from "../../ui/Form";
 
-const MUDDATLAR: [string, number | null][] = [
-  ["1 kun", 1], ["3 kun", 3], ["1 hafta", 7], ["1 oy", 30], ["Muddatsiz", null],
+const MUDDATLAR: { key: string; label: string; kun: number | null }[] = [
+  { key: "1", label: "1 kun", kun: 1 }, { key: "3", label: "3 kun", kun: 3 }, { key: "7", label: "1 hafta", kun: 7 },
+  { key: "30", label: "1 oy", kun: 30 }, { key: "0", label: "Muddatsiz", kun: null },
 ];
 
-type Promo = { id:number; kod:string; chegirma_foizi:number; muddat:string|null };
-export default function AdminPromoScreen({ route, navigation }: any) {
-  const { storeId, storeNomi } = route.params;
-  const [rows,setRows]=useState<Promo[]>([]);
-  const load=useCallback(async()=>{const r=await api<Promo[]>(`/api/admin/stores/${storeId}/promo`);if(r.ok)setRows(r.data||[]);},[storeId]);
-  useFocusEffect(useCallback(()=>{load();},[load]));
+type Promo = { id: number; kod: string; chegirma_foizi: number; muddat: string | null };
+
+export default function AdminPromoScreen({ route }: any) {
+  const { storeId } = route.params;
+  const [list, setList] = useState<Promo[]>([]);
+  const [loading, setLoading] = useState(true);
   const [kod, setKod] = useState("");
   const [foiz, setFoiz] = useState("10");
-  const [kun, setKun] = useState<number | null>(7);
+  const [muddat, setMuddat] = useState("7");
   const [busy, setBusy] = useState(false);
 
-  /** Tasodifiy, o'qish oson kod (chalkash belgilarsiz: 0/O, 1/I yo'q). */
+  const load = useCallback(async () => {
+    const r = await api<Promo[]>(`/api/admin/stores/${storeId}/promo`);
+    setList(r.ok && Array.isArray(r.data) ? r.data : []);
+    setLoading(false);
+  }, [storeId]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
   function tasodifiy() {
-    const belgilar = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let k = "";
-    for (let i = 0; i < 6; i++) {
-      k += belgilar[Math.floor(Math.random() * belgilar.length)];
-    }
-    setKod(k);
+    const b = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    setKod(Array.from({ length: 6 }, () => b[Math.floor(Math.random() * b.length)]).join(""));
   }
 
   async function yarat() {
     const k = kod.trim().toUpperCase();
     if (k.length < 3) return Alert.alert("Kod", "Kod kamida 3 belgidan iborat bo'lsin.");
     const f = Number(foiz);
-    if (!f || f < 1 || f > 99) return Alert.alert("Foiz", "1 dan 99 gacha son kiriting.");
-
-    const muddat = kun == null
-      ? null
-      : new Date(Date.now() + kun * 86400000).toISOString();
-
+    if (!Number.isInteger(f) || f < 1 || f > 99) return Alert.alert("Foiz", "1 dan 99 gacha butun son kiriting.");
+    const kun = MUDDATLAR.find((m) => m.key === muddat)?.kun ?? null;
+    const iso = kun == null ? null : new Date(Date.now() + kun * 86400000).toISOString().replace("Z", "");
     setBusy(true);
-    const { ok, data } = await api(`/api/admin/stores/${storeId}/promo`, {
-      method: "POST",
-      body: { kod: k, chegirma_foizi: f, muddat },
+    const r = await api(`/api/admin/stores/${storeId}/promo`, {
+      method: "POST", body: { kod: k, chegirma_foizi: f, muddat: iso },
     });
     setBusy(false);
-    if (ok) {
-      Alert.alert(
-        "✅ Promo yaratildi",
-        `Kod: ${k}\nChegirma: ${f}%\n` +
-          (kun == null ? "Muddatsiz" : `${kun} kun amal qiladi`) +
-          "\n\nKodni mijozlarga tarqating — ular savatda kiritadi.",
-        [{ text: "OK", onPress: () => navigation.goBack() }]
-      );
-    } else {
-      Alert.alert("Xatolik", (data as any)?.detail || "Yaratilmadi.");
-    }
+    if (r.ok) { setKod(""); load(); Alert.alert("✅ Promo yaratildi", `Kod: ${k} · Chegirma: ${f}%`); }
+    else Alert.alert("Yaratilmadi", xatoMatni(r.status, r.data));
   }
 
+  function ochir(p: Promo) {
+    Alert.alert("O'chirish", `${p.kod} promo kodi o'chirilsinmi?`, [
+      { text: "Yo'q", style: "cancel" },
+      { text: "O'chirish", style: "destructive", onPress: async () => {
+        const r = await api(`/api/admin/promo/${p.id}`, { method: "DELETE" });
+        if (r.ok) load(); else Alert.alert("Xatolik", xatoMatni(r.status, r.data));
+      } },
+    ]);
+  }
+
+  if (loading) return <Loader />;
+
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.bgSoft }}
-      contentContainerStyle={{ padding: spacing.lg, paddingBottom: 40 }}
-    >
-      <View style={styles.izohKarta}>
-        <Ionicons name="pricetag" size={20} color={colors.brand} />
-        <Text style={styles.izoh}>
-          Promo kod <Text style={{ fontWeight: "800" }}>{storeNomi}</Text> do'koni
-          mahsulotlariga chegirma beradi. Mijoz uni savatda kiritadi.
-        </Text>
-      </View>
+    <Screen style={{ backgroundColor: colors.bgSoft }}>
+      <Card>
+        <Text style={s.h}>➕ Yangi promo kod</Text>
+        <Input label="Kod" value={kod} onChangeText={(t) => setKod(t.toUpperCase())} autoCapitalize="characters" placeholder="Masalan: YANGI10" />
+        <TouchableOpacity onPress={tasodifiy}><Text style={s.link}>🎲 Tasodifiy kod yaratish</Text></TouchableOpacity>
+        <Input label="Chegirma foizi" value={foiz} onChangeText={setFoiz} keyboardType="number-pad" />
+        <Label>Amal qilish muddati</Label>
+        <Chips items={MUDDATLAR.map(({ key, label }) => ({ key, label }))} value={muddat} onChange={setMuddat} />
+        <PrimaryButton label="Yaratish" onPress={yarat} busy={busy} tone="store" />
+      </Card>
 
-      <Text style={styles.label}>Kod</Text>
-      <View style={styles.kodRow}>
-        <TextInput
-          style={[styles.in, { flex: 1 }]}
-          value={kod}
-          onChangeText={(v) => setKod(v.toUpperCase())}
-          placeholder="MASALAN: YOZ25"
-          placeholderTextColor={colors.textFaint}
-          autoCapitalize="characters"
-          maxLength={32}
-        />
-        <TouchableOpacity style={styles.tasodif} onPress={tasodifiy}>
-          <Ionicons name="dice-outline" size={20} color={colors.brand} />
-        </TouchableOpacity>
-      </View>
-
-      <Text style={styles.label}>Chegirma foizi</Text>
-      <View style={styles.foizlar}>
-        {["5", "10", "15", "20", "30", "50"].map((f) => (
-          <TouchableOpacity
-            key={f}
-            onPress={() => setFoiz(f)}
-            style={[styles.foiz, foiz === f && styles.foizOn]}
-          >
-            <Text style={[styles.foizText, foiz === f && { color: "#fff" }]}>{f}%</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-      <TextInput
-        style={[styles.in, { marginTop: 10 }]}
-        value={foiz}
-        onChangeText={setFoiz}
-        keyboardType="numeric"
-        placeholder="Boshqa foiz"
-        placeholderTextColor={colors.textFaint}
-      />
-
-      <Text style={styles.label}>Amal qilish muddati</Text>
-      <View style={styles.foizlar}>
-        {MUDDATLAR.map(([nom, k]) => (
-          <TouchableOpacity
-            key={nom}
-            onPress={() => setKun(k)}
-            style={[styles.foiz, kun === k && styles.foizOn]}
-          >
-            <Text style={[styles.foizText, kun === k && { color: "#fff" }]}>{nom}</Text>
-          </TouchableOpacity>
-        ))}
-      </View>
-      {kun != null && (
-        <Text style={styles.hint}>
-          Mijozda sanovchi taymer ko'rinadi — bu xaridni tezlashtiradi.
-        </Text>
-      )}
-
-      <Text style={styles.label}>Mavjud promo kodlar</Text>
-      {rows.length===0?<Text style={styles.hint}>Hozircha promo kodlar yo‘q.</Text>:rows.map(p=><View key={p.id} style={styles.promoItem}><View style={{flex:1}}><Text style={styles.promoCode}>{p.kod} · {p.chegirma_foizi}%</Text><Text style={styles.hint}>{p.muddat?`Muddat: ${new Date(p.muddat).toLocaleDateString()}`:"Muddatsiz"}</Text></View><TouchableOpacity onPress={async()=>{const r=await api(`/api/admin/promo/${p.id}`,{method:"DELETE"});if(r.ok)load();else Alert.alert("Xatolik",(r.data as any)?.detail||"O‘chirilmadi.");}}><Ionicons name="trash-outline" size={19} color={colors.sale}/></TouchableOpacity></View>)}
-
-      <Btn
-        label={busy ? "Yaratilmoqda..." : "Promo kod yaratish"}
-        onPress={yarat}
-        disabled={busy}
-        style={{ marginTop: spacing.xl }}
-      />
-    </ScrollView>
+      <Text style={s.h2}>Mavjud promo kodlar</Text>
+      {list.length === 0 ? <Empty text="Promo kod yo'q." /> : list.map((p) => {
+        const tugagan = !!p.muddat && new Date(p.muddat + (p.muddat.endsWith("Z") ? "" : "Z")).getTime() < Date.now();
+        return (
+          <View key={p.id} style={s.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.kod}>{p.kod}</Text>
+              <Text style={s.muted}>{p.chegirma_foizi}% chegirma · {p.muddat ? `${sana(p.muddat)} gacha` : "muddatsiz"}{tugagan ? " · ⌛ tugagan" : ""}</Text>
+            </View>
+            <TouchableOpacity onPress={() => ochir(p)} hitSlop={10}><Text style={s.del}>O'chirish</Text></TouchableOpacity>
+          </View>
+        );
+      })}
+    </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  promoItem:{backgroundColor:colors.bg,borderRadius:12,padding:12,marginBottom:8,flexDirection:"row",alignItems:"center",...border.hair},
-  promoCode:{fontSize:14,fontWeight:"900",color:colors.text},
-  izohKarta: {
-    flexDirection: "row", gap: 12, alignItems: "flex-start",
-    backgroundColor: colors.brandSoft, borderRadius: radius.md, padding: 14,
-  },
-  izoh: { flex: 1, color: colors.text, fontSize: font.small, lineHeight: 19 },
-  label: {
-    color: colors.text, marginTop: spacing.xl, marginBottom: 10,
-    fontWeight: "800", fontSize: font.h3,
-  },
-  kodRow: { flexDirection: "row", gap: 10 },
-  in: {
-    backgroundColor: colors.bg, borderRadius: radius.md, paddingHorizontal: 16,
-    height: 52, color: colors.text, fontSize: 16, fontWeight: "700",
-    letterSpacing: 1, ...shadow.sm,
-  },
-  tasodif: {
-    width: 52, height: 52, borderRadius: radius.md, backgroundColor: colors.brandSoft,
-    alignItems: "center", justifyContent: "center",
-  },
-  foizlar: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  foiz: {
-    paddingHorizontal: 16, paddingVertical: 11, borderRadius: radius.sm,
-    backgroundColor: colors.bg, ...shadow.xs,
-  },
-  foizOn: { backgroundColor: colors.brand },
-  foizText: { fontWeight: "800", color: colors.text, fontSize: font.small },
-  hint: { color: colors.textMuted, fontSize: font.small, marginTop: 10, lineHeight: 18 },
+const s = StyleSheet.create({
+  h: { fontSize: font.h2, fontWeight: "800", color: colors.text, marginBottom: 10 },
+  h2: { fontSize: font.h3, fontWeight: "800", color: colors.text, marginVertical: 8 },
+  link: { color: colors.brand, fontWeight: "700", marginBottom: 12 },
+  row: { flexDirection: "row", alignItems: "center", backgroundColor: colors.bg, borderRadius: radius.lg, padding: 14, marginBottom: 10, ...border.hair },
+  kod: { fontSize: font.h2, fontWeight: "900", letterSpacing: 2, color: colors.brandDark },
+  muted: { color: colors.textMuted, fontSize: font.small, marginTop: 2 },
+  del: { color: colors.sale, fontWeight: "800" },
 });

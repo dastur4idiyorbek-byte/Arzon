@@ -157,13 +157,49 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db), user: User
             "xabar": "To'lov cheki yuklanishi kerak. Buyurtma kodi to'lov tasdiqlangach beriladi."}
 
 
+def _order_out(db: Session, o: Order, stores: dict, zones: dict) -> dict:
+    store = stores.get(o.store_id)
+    zone = zones.get(o.hudud_id) if o.hudud_id else None
+    vaqt = (zone.vaqt_oraligi if zone and zone.vaqt_oraligi else o.boshlanish_soati)
+    return {"id": o.id, "store_id": o.store_id, "store_nomi": store.nomi if store else None,
+            "jami_narx": float(o.jami_narx), "holat": o.holat,
+            "kod": o.kod if o.tolov_holati == "tasdiqlandi" else "", "mahsulotlar": o.mahsulotlar,
+            "yetkazish_turi": o.yetkazish_turi, "oldindan_summa": float(o.oldindan_summa),
+            "qoldiq_summa": float(o.qoldiq_summa), "qaytarilgan_summa": float(o.qaytarilgan_summa),
+            "yetkazish_narxi": float(o.yetkazish_narxi or 0), "tolov_holati": o.tolov_holati,
+            "tolov_turi": "50_50" if (o.yetkazish_turi == "kuryer" and float(o.qoldiq_summa or 0) > 0) else "100",
+            "hudud_nomi": o.hudud_nomi, "boshlanish_soati": o.boshlanish_soati, "yetkazish_vaqti": vaqt,
+            "manzil": o.manzil, "chek_rasm_url": o.chek_rasm_url,
+            "mijoz_rad_etdi": o.holat == "mijoz_rad_etdi",
+            "yaratilgan_vaqt": o.yaratilgan_vaqt.isoformat() if o.yaratilgan_vaqt else None}
+
+
 @router.get("/orders")
 def my_orders(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     orders = db.scalars(select(Order).where(Order.user_id == user.id).order_by(Order.yaratilgan_vaqt.desc())).all()
-    return [{"id": o.id, "store_id": o.store_id, "jami_narx": float(o.jami_narx), "holat": o.holat,
-             "kod": o.kod if o.tolov_holati == "tasdiqlandi" else "", "mahsulotlar": o.mahsulotlar,
-             "yetkazish_turi": o.yetkazish_turi, "oldindan_summa": float(o.oldindan_summa),
-             "qoldiq_summa": float(o.qoldiq_summa), "qaytarilgan_summa": float(o.qaytarilgan_summa)} for o in orders]
+    stores = {s.id: s for s in db.scalars(select(Store).where(Store.id.in_({o.store_id for o in orders}))).all()} if orders else {}
+    zone_ids = {o.hudud_id for o in orders if o.hudud_id}
+    zones = {z.id: z for z in db.scalars(select(YetkazishHudud).where(YetkazishHudud.id.in_(zone_ids))).all()} if zone_ids else {}
+    return [_order_out(db, o, stores, zones) for o in orders]
+
+
+FINISHED_ORDER_STATES = ("topshirildi", "bekor_qilindi", "mijoz_rad_etdi")
+
+
+@router.delete("/orders/{order_id}")
+def delete_order(order_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The buyer removes a finished order from their own history."""
+    from ..models import Shikoyat
+    order = db.get(Order, order_id)
+    if order is None or order.user_id != user.id:
+        raise HTTPException(404, "Buyurtma topilmadi.")
+    if order.holat not in FINISHED_ORDER_STATES:
+        raise HTTPException(400, "Faqat yakunlangan buyurtmani o'chirish mumkin.")
+    if db.scalar(select(Shikoyat.id).where(Shikoyat.order_id == order.id).limit(1)) is not None:
+        raise HTTPException(400, "Shikoyat yuborilgan buyurtmani o'chirib bo'lmaydi.")
+    db.delete(order)
+    db.commit()
+    return {"ochirildi": True}
 
 
 @router.post("/orders/{order_id}/chek")

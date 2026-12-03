@@ -1,6 +1,6 @@
 /**
- * Native auth: Telegram bot confirmation + persisted JWT.
- * Guests remain guests until they explicitly sign in.
+ * Autentifikatsiya konteksti — JWT tokenни xavfsiz saqlaydi (SecureStore),
+ * har so'rovга qo'shadi va foydalanuvchi rolларини beradi.
  */
 import React, { createContext, useContext, useEffect, useState } from "react";
 import * as SecureStore from "expo-secure-store";
@@ -11,14 +11,14 @@ const TOKEN_KEY = "arzon_token";
 
 export type AuthUser = {
   id: number;
+  /** ARZON ID — foydalanuvchining yagona raqami (kirish usulidan qat'i nazar). */
   arzon_id: number;
   ism: string | null;
-  email?: string | null;
+  email: string | null;
   tel: string | null;
-  telegram_id?: number | null;
+  telegram_id: number | null;
   telegram_username?: string | null;
   is_kuryer?: boolean;
-  expo_push_token?: string | null;
 };
 
 type AuthState = {
@@ -33,6 +33,20 @@ type AuthState = {
 const Ctx = createContext<AuthState>({} as AuthState);
 export const useAuth = () => useContext(Ctx);
 
+/**
+ * Mehmon rejimi: ilova loginsiz ochiladi. Kirish talab qiladigan amal (buyurtma,
+ * sotuvchi bo'lish, profil) oldidan `kirish(navigation)` chaqiriladi — mehmon bo'lsa
+ * Login ekrani ochiladi va `false` qaytadi.
+ */
+export function useRequireAuth() {
+  const { user } = useAuth();
+  return (navigation: any): boolean => {
+    if (user) return true;
+    navigation.navigate("Login");
+    return false;
+  };
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -41,26 +55,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   async function loadFromToken(token: string) {
     setAuthToken(token);
     const { ok, data } = await api<{ user: AuthUser; roles: string[] }>("/api/auth/me");
-    if (ok && data?.user) {
+    if (ok && data) {
       setUser(data.user);
-      setRoles(data.roles || []);
-      registerPush();
+      setRoles(data.roles);
+      registerPush(); // push tokenини backendга yozamiz (Phase 5)
     } else {
-      await SecureStore.deleteItemAsync(TOKEN_KEY);
-      setAuthToken(null);
-      setUser(null);
-      setRoles([]);
+      await signOut();
     }
   }
 
   useEffect(() => {
     (async () => {
-      try {
-        const token = await SecureStore.getItemAsync(TOKEN_KEY);
-        if (token) await loadFromToken(token);
-      } finally {
-        setLoading(false);
-      }
+      const token = await SecureStore.getItemAsync(TOKEN_KEY);
+      if (token) await loadFromToken(token);
+      setLoading(false);
     })();
   }, []);
 
@@ -68,12 +76,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await SecureStore.setItemAsync(TOKEN_KEY, token);
     setAuthToken(token);
     setUser(u);
-    setRoles(r || []);
-    registerPush();
+    setRoles(r);
+    registerPush(); // push tokenини backendга yozamiz (Phase 5)
   }
 
   async function signOut() {
-    await unregisterPush();
+    await unregisterPush(); // token hali borда o'chiramiz
     await SecureStore.deleteItemAsync(TOKEN_KEY);
     setAuthToken(null);
     setUser(null);

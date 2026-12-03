@@ -1,28 +1,175 @@
-import React,{useCallback,useState} from "react";
-import {View,Text,StyleSheet,FlatList,RefreshControl,TouchableOpacity,Alert,Image} from "react-native";
-import {useFocusEffect} from "@react-navigation/native";
-import {Ionicons} from "@expo/vector-icons";
-import {api,API_URL,authHeader} from "../../api";
-import {colors,border} from "../../theme";
-import {money} from "../../api";
-import {Loader,Empty} from "./PanelUI";
-type OrderRow={id:number;holat:string;tolov_holati:string;mahsulotlar:any[];jami_narx:number;oldindan_summa:number;qoldiq_summa:number;manzil?:string|null;hudud_nomi?:string|null;chek_rasm_url?:string|null;ai_ochigan_summa?:number|null;ai_xulosasi?:string|null;mijoz_ism?:string|null;mijoz_tel?:string|null};
-export default function AdminOrdersScreen({route}:any){
- const {storeId}=route.params;const [rows,setRows]=useState<OrderRow[]>([]);const [loading,setLoading]=useState(true);const [busy,setBusy]=useState(false);
- const load=useCallback(async()=>{const r=await api<OrderRow[]>(`/api/admin/stores/${storeId}/orders`);setRows(r.ok&&Array.isArray(r.data)?r.data:[]);setLoading(false);},[storeId]);
- useFocusEffect(useCallback(()=>{load();},[load]));
- async function action(id:number,path:string){setBusy(true);const r=await api(`/api/admin/orders/${id}/${path}`,{method:"POST"});setBusy(false);if(!r.ok)Alert.alert("Amal bajarilmadi",(r.data as any)?.detail||"Server bilan bog‘lanib bo‘lmadi.");else{Alert.alert("Bajarildi","Buyurtma holati yangilandi.");load();}}
- if(loading)return <Loader/>;
- return <FlatList style={{backgroundColor:colors.bgSoft}} contentContainerStyle={{padding:15,paddingBottom:35}} data={rows} keyExtractor={o=>String(o.id)} refreshControl={<RefreshControl refreshing={false} onRefresh={load}/>} ListEmptyComponent={<Empty text="Buyurtmalar yo‘q."/>}
- renderItem={({item:o})=><View style={styles.card}><View style={styles.top}><Text style={styles.code}>#{o.id}</Text><Text style={styles.status}>{o.holat}</Text></View><Text style={styles.customer}>{o.mijoz_ism||"Mijoz"}{o.mijoz_tel?` · ${o.mijoz_tel}`:""}</Text>{(o.mahsulotlar||[]).map((m,i)=><Text key={i} style={styles.item}>{m.nomi} × {m.soni}</Text>)}{!!o.manzil&&<Text style={styles.meta}>📍 {o.manzil}</Text>}{!!o.hudud_nomi&&<Text style={styles.meta}>{o.hudud_nomi}</Text>}
- <View style={styles.money}><Text style={styles.meta}>Jami {money(o.jami_narx)} so‘m</Text><Text style={styles.amount}>Oldindan {money(o.oldindan_summa)} so‘m</Text></View>
- {!!o.chek_rasm_url&&<View style={styles.chek}><Image source={{uri:o.chek_rasm_url.startsWith("http")?o.chek_rasm_url:API_URL+o.chek_rasm_url,headers:authHeader()}} style={styles.chekImage}/><Text style={styles.chekText}>To‘lov cheki</Text></View>}
- {!!o.ai_xulosasi&&<Text style={styles.meta}>AI tekshiruvi: {o.ai_xulosasi}{o.ai_ochigan_summa!=null?` · ${money(o.ai_ochigan_summa)} so‘m`:""}</Text>}
- <View style={styles.actions}>
- {o.holat==="tolov_kutilmoqda"&&<><TouchableOpacity disabled={busy||!o.chek_rasm_url} style={styles.approve} onPress={()=>action(o.id,"payment/accept")}><Text style={styles.actionText}>Chekni tasdiqlash</Text></TouchableOpacity><TouchableOpacity disabled={busy} style={styles.reject} onPress={()=>Alert.alert("Chekni rad etish","Chekni rad etasizmi?",[{text:"Yo‘q",style:"cancel"},{text:"Rad etish",style:"destructive",onPress:()=>action(o.id,"payment/reject")}])}><Text style={styles.actionText}>Chekni rad etish</Text></TouchableOpacity></>}
- {o.holat==="yangi"&&o.tolov_holati==="tasdiqlandi"&&<TouchableOpacity disabled={busy} style={styles.approve} onPress={()=>action(o.id,"accept")}><Text style={styles.actionText}>Buyurtmani qabul qilish</Text></TouchableOpacity>}
- {(o.holat==="tayyorlanmoqda"||o.holat==="yolda")&&o.yetkazish_rejimi!=="platforma"&&<TouchableOpacity disabled={busy} style={styles.approve} onPress={()=>action(o.id,"delivered")}><Text style={styles.actionText}>Topshirildi</Text></TouchableOpacity>}
- </View></View>}
- />;
+/**
+ * Do'kon admini — buyurtmalar.
+ * Backend: GET /api/admin/stores/{id}/orders,
+ *   POST /api/admin/orders/{id}/payment/accept | payment/reject (chek tekshiruvi),
+ *   POST /api/admin/orders/{id}/accept (tayyorlashga qabul), POST /api/admin/orders/{id}/delivered.
+ */
+import React, { useCallback, useMemo, useState } from "react";
+import { View, Text, StyleSheet, FlatList, RefreshControl, Alert, Image, TouchableOpacity } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
+import { api, money, xatoMatni } from "../../api";
+import { colors, radius, spacing, font, border } from "../../theme";
+import { toliqUrl } from "../../types";
+import { googleMapsUrl, yandexMapsUrl, openUrl, callPhone } from "../../maps";
+import { Loader, Empty, Btn } from "./PanelUI";
+import { Input, Badge } from "../../ui/Form";
+
+const HOLAT: Record<string, { t: string; tone: "ok" | "warn" | "bad" | "info" }> = {
+  tolov_kutilmoqda: { t: "💳 To'lov kutilmoqda", tone: "warn" },
+  yangi: { t: "🆕 Yangi", tone: "info" },
+  tayyorlanmoqda: { t: "👨‍🍳 Tayyorlanmoqda", tone: "warn" },
+  yolda: { t: "🚚 Yo'lda", tone: "info" },
+  topshirildi: { t: "✅ Topshirildi", tone: "ok" },
+  bekor_qilindi: { t: "❌ Bekor qilindi", tone: "bad" },
+  mijoz_rad_etdi: { t: "↩️ Mijoz rad etdi", tone: "bad" },
+};
+
+export default function AdminOrdersScreen({ route }: any) {
+  const { storeId } = route.params;
+  const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState("");
+
+  const load = useCallback(async () => {
+    const { ok, data } = await api<any[]>(`/api/admin/stores/${storeId}/orders`);
+    setRows(ok && Array.isArray(data) ? data : []);
+    setLoading(false);
+  }, [storeId]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const list = useMemo(() => {
+    const t = q.trim().toLowerCase().replace(/^#/, "");
+    if (!t) return rows;
+    return rows.filter((o) =>
+      String(o.id).includes(t) || (o.mijoz_ism || "").toLowerCase().includes(t) ||
+      (o.mijoz_tel || "").toLowerCase().includes(t) || (o.manzil || "").toLowerCase().includes(t) ||
+      (o.mahsulotlar || []).some((m: any) => String(m.nomi || "").toLowerCase().includes(t)));
+  }, [rows, q]);
+
+  async function post(path: string, body?: unknown, okText = "Bajarildi") {
+    setBusy(true);
+    const r = await api(path, { method: "POST", body });
+    setBusy(false);
+    if (r.ok) { Alert.alert("✅ " + okText); load(); }
+    else Alert.alert("Xatolik", xatoMatni(r.status, r.data));
+  }
+
+  const qabulChek = (o: any) => post(`/api/admin/orders/${o.id}/payment/accept`, undefined, "To'lov tasdiqlandi");
+  function radChek(o: any) {
+    Alert.alert("Chekni rad etish", `#${o.id} buyurtma bekor qilinadi. Davom etasizmi?`, [
+      { text: "Yo'q", style: "cancel" },
+      { text: "Rad etish", style: "destructive", onPress: () => post(`/api/admin/orders/${o.id}/payment/reject`, undefined, "Chek rad etildi") },
+    ]);
+  }
+  const qabul = (o: any) => post(`/api/admin/orders/${o.id}/accept`, undefined, "Buyurtma qabul qilindi");
+  const topshir = (o: any) => post(`/api/admin/orders/${o.id}/delivered`, undefined, "Topshirildi");
+
+  if (loading) return <Loader />;
+
+  return (
+    <FlatList
+      style={{ backgroundColor: colors.bgSoft }}
+      contentContainerStyle={{ padding: spacing.lg }}
+      data={list}
+      keyExtractor={(o) => String(o.id)}
+      refreshControl={<RefreshControl refreshing={false} onRefresh={load} />}
+      ListHeaderComponent={<Input placeholder="🔍 Qidirish: raqam, mijoz, tel, manzil, tovar" value={q} onChangeText={setQ} />}
+      ListEmptyComponent={<Empty text="Buyurtmalar yo'q." />}
+      renderItem={({ item: o }) => {
+        const st = HOLAT[o.holat] || { t: o.holat, tone: "info" as const };
+        const chek = toliqUrl(o.chek_rasm_url);
+        const platformaKuryeri = o.yetkazish_turi === "kuryer" && o.yetkazish_rejimi === "platforma";
+        const google = googleMapsUrl(null, null, o.manzil);
+        const yandex = yandexMapsUrl(null, null, o.manzil);
+        return (
+          <View style={s.card}>
+            <View style={s.head}>
+              <Text style={s.code}>#{o.id}</Text>
+              <Badge text={st.t} tone={st.tone} />
+            </View>
+            <Text style={s.meta}>👤 {o.mijoz_ism || "Mijoz"} {o.mijoz_tel ? `· ${o.mijoz_tel}` : ""}</Text>
+            {(o.mahsulotlar || []).map((m: any, i: number) => (
+              <Text key={i} style={s.item}>• {m.nomi} × {m.soni}</Text>
+            ))}
+            <Text style={s.meta}>
+              {o.yetkazish_turi === "pickup" ? "📦 Punktdan olish" : platformaKuryeri ? "🚚 ARZON kuryeri" : "🚚 O'zim yetkazaman"}
+              {o.hudud_nomi ? ` · ${o.hudud_nomi}` : ""}
+            </Text>
+            {!!o.manzil && <Text style={s.meta}>📍 {o.manzil}</Text>}
+            <View style={s.sum}>
+              <Row k="Jami" v={`${money(o.jami_narx)} so'm`} />
+              <Row k="Oldindan to'lov" v={`${money(o.oldindan_summa)} so'm`} />
+              <Row k="Qo'liga borganda" v={`${money(o.qoldiq_summa)} so'm`} />
+            </View>
+
+            {!!chek && (
+              <View style={{ marginTop: 10 }}>
+                <Text style={s.label}>Chek</Text>
+                <TouchableOpacity onPress={() => openUrl(chek)} activeOpacity={0.85}>
+                  <Image source={{ uri: chek }} style={s.chek} resizeMode="cover" />
+                </TouchableOpacity>
+                {o.ai_xulosasi ? (
+                  <Text style={s.ai}>🤖 AI: {o.ai_xulosasi === "mos_keladi" ? "summa mos keladi" : o.ai_xulosasi}
+                    {o.ai_ochigan_summa != null ? ` (o'qilgan summa: ${money(o.ai_ochigan_summa)})` : ""}</Text>
+                ) : o.ai_ochigan_summa != null ? (
+                  <Text style={s.ai}>🤖 AI o'qigan summa: {money(o.ai_ochigan_summa)} (kerak: {money(o.oldindan_summa)})</Text>
+                ) : null}
+              </View>
+            )}
+
+            <View style={s.maps}>
+              {!!google && <Btn label="🗺 Google" tone="ghost" onPress={() => openUrl(google)} style={{ flex: 1 }} />}
+              {!!yandex && <Btn label="🗺 Yandex" tone="ghost" onPress={() => openUrl(yandex)} style={{ flex: 1 }} />}
+              {!!o.mijoz_tel && <Btn label="📞 Qo'ng'iroq" tone="ghost" onPress={() => callPhone(o.mijoz_tel)} style={{ flex: 1 }} />}
+            </View>
+
+            {o.holat === "tolov_kutilmoqda" && (
+              <View style={s.actions}>
+                <Btn label="✅ Chekni tasdiqlash" tone="store" disabled={busy || !chek} onPress={() => qabulChek(o)} style={{ flex: 1 }} />
+                <Btn label="Rad etish" tone="sale" disabled={busy} onPress={() => radChek(o)} style={{ flex: 1 }} />
+              </View>
+            )}
+            {o.holat === "yangi" && (
+              <View style={s.actions}>
+                <Btn label="▶ Qabul qilish" tone="store" disabled={busy} onPress={() => qabul(o)} style={{ flex: 1 }} />
+              </View>
+            )}
+            {(o.holat === "tayyorlanmoqda" || o.holat === "yolda") && !platformaKuryeri && (
+              <View style={s.actions}>
+                <Btn label="✅ Topshirildi" tone="store" disabled={busy} onPress={() => topshir(o)} style={{ flex: 1 }} />
+              </View>
+            )}
+            {(o.holat === "tayyorlanmoqda" || o.holat === "yolda") && platformaKuryeri && (
+              <Text style={s.hint}>Bu buyurtmani ARZON kuryeri topshiradi.</Text>
+            )}
+          </View>
+        );
+      }}
+    />
+  );
 }
-const styles=StyleSheet.create({card:{backgroundColor:colors.bg,borderRadius:16,padding:15,marginBottom:12,...border.hair},top:{flexDirection:"row",justifyContent:"space-between"},code:{fontSize:17,fontWeight:"900",color:colors.brand},status:{fontSize:11,fontWeight:"800",color:colors.store},customer:{fontSize:13,fontWeight:"800",color:colors.text,marginTop:10},item:{fontSize:12,color:colors.text,marginTop:5},meta:{fontSize:11,color:colors.textMuted,marginTop:6},money:{borderTopWidth:1,borderTopColor:colors.lineSoft,marginTop:10,paddingTop:10,gap:4},amount:{fontSize:14,fontWeight:"900",color:colors.brand},chek:{flexDirection:"row",alignItems:"center",gap:7,paddingVertical:10},chekText:{fontSize:12,color:colors.info,fontWeight:"800"},chekImage:{width:70,height:70,borderRadius:9,backgroundColor:colors.secondaryBg},actions:{flexDirection:"row",gap:8,marginTop:10},approve:{flex:1,backgroundColor:colors.store,borderRadius:10,padding:11,alignItems:"center"},reject:{flex:1,backgroundColor:colors.sale,borderRadius:10,padding:11,alignItems:"center"},actionText:{fontSize:11,fontWeight:"900",color:"#fff"}});
+
+function Row({ k, v }: { k: string; v: string }) {
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 2 }}>
+      <Text style={{ color: colors.textMuted }}>{k}</Text>
+      <Text style={{ color: colors.text, fontWeight: "700" }}>{v}</Text>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  card: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: 14, marginBottom: 12, ...border.hair },
+  head: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
+  code: { fontSize: font.h2, fontWeight: "800", color: colors.brand },
+  item: { color: colors.text, marginTop: 4 },
+  meta: { color: colors.textMuted, fontSize: font.small, marginTop: 5 },
+  sum: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 10, paddingTop: 8 },
+  label: { color: colors.textMuted, fontWeight: "700", fontSize: font.small, marginBottom: 6 },
+  chek: { width: "100%", height: 180, borderRadius: radius.md, backgroundColor: colors.secondaryBg },
+  ai: { color: colors.info, fontSize: font.small, marginTop: 6 },
+  maps: { flexDirection: "row", gap: 8, marginTop: 10 },
+  actions: { flexDirection: "row", gap: 8, marginTop: 10 },
+  hint: { color: colors.textMuted, fontSize: font.small, marginTop: 10, textAlign: "center" },
+});

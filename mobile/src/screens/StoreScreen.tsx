@@ -1,21 +1,103 @@
-import React,{useCallback,useEffect,useState} from "react";
-import {View,Text,ScrollView,TouchableOpacity,Image,StyleSheet,RefreshControl,ActivityIndicator} from "react-native";
-import {Ionicons} from "@expo/vector-icons";
-import {api,money,API_URL} from "../api";
-import {colors,border} from "../theme";
-import {Product,effPrice,rasmUrl} from "../types";
-type Store={id:number;nomi:string;turi:string;tarif_turi:string;logo?:string|null;boshqaruvchi_ismi?:string|null;manzil?:string|null;tel?:string|null;ish_vaqti?:string|null;ochiq?:boolean;tayyorlanish_vaqti?:number|null;sotish_toxtatilgan?:boolean};
-export default function StoreScreen({route,navigation}:any){
- const {storeId}=route.params;const [store,setStore]=useState<Store|null>(null);const [products,setProducts]=useState<Product[]>([]);const [loading,setLoading]=useState(true);
- const load=useCallback(async()=>{const [s,p]=await Promise.all([api<Store>(`/api/stores/${storeId}`),api<Product[]>("/api/products")]);if(s.ok)setStore(s.data);if(p.ok)setProducts((p.data||[]).filter(x=>x.store_id===storeId));setLoading(false);},[storeId]);
- useEffect(()=>{load();},[load]);
- if(loading)return <View style={styles.center}><ActivityIndicator color={colors.brand}/></View>;
- if(!store)return <View style={styles.center}><Text style={styles.title}>Do‘kon ma’lumotlari topilmadi</Text></View>;
- return <ScrollView style={styles.page} contentContainerStyle={{paddingBottom:30}} refreshControl={<RefreshControl refreshing={false} onRefresh={load}/>}>
-  <View style={styles.hero}>{store.logo?<Image source={{uri:store.logo.startsWith("http")?store.logo:API_URL+store.logo}} style={styles.logo}/>:<View style={styles.logoEmpty}><Ionicons name="storefront" size={30} color={colors.brand}/></View>}<Text style={styles.title}>{store.nomi}</Text><Text style={styles.badge}>{store.tarif_turi.toUpperCase()} DO‘KON</Text><Text style={[styles.open,store.ochiq?styles.openYes:styles.openNo]}>{store.ochiq?"Ochiq":"Yopiq"}</Text>{!!store.manzil&&<Text style={styles.info}><Ionicons name="location-outline" size={14}/> {store.manzil}</Text>}{!!store.ish_vaqti&&<Text style={styles.info}><Ionicons name="time-outline" size={14}/> {store.ish_vaqti}</Text>}{!!store.tel&&<Text style={styles.info}><Ionicons name="call-outline" size={14}/> {store.tel}</Text>}{!!store.tayyorlanish_vaqti&&<Text style={styles.info}>Tayyorlanish: {store.tayyorlanish_vaqti} daqiqa</Text>}</View>
-  {store.sotish_toxtatilgan&&<View style={styles.notice}><Text style={styles.noticeText}>Hozircha sotish to‘xtatilgan</Text></View>}
-  <Text style={styles.section}>Do‘kon mahsulotlari · {products.length}</Text>
-  {products.length===0?<Text style={styles.empty}>Hozircha mahsulot yo‘q.</Text>:products.map(p=><TouchableOpacity key={p.id} style={styles.product} onPress={()=>navigation.navigate("Product",{product:p})}>{rasmUrl(p)?<Image source={{uri:rasmUrl(p)!}} style={styles.productImage}/>:<View style={styles.productImageEmpty}><Ionicons name="image-outline" size={20} color={colors.textFaint}/></View>}<View style={{flex:1}}><Text style={styles.productName}>{p.nomi}</Text><Text style={styles.price}>{money(effPrice(p))} so‘m</Text></View><Ionicons name="chevron-forward" size={18} color={colors.textFaint}/></TouchableOpacity>)}
- </ScrollView>;
+/**
+ * Magazin / kafe sahifasi: chapda 1:1 rasm, o'ngda nom, boshqaruvchi, manzil (+xarita), telefon (+tel:),
+ * ish vaqti; kafe bo'lsa Ochiq/Yopiq va tayyorlanish vaqti. Pastda faqat shu do'kon mahsulotlari.
+ * Backend: GET /api/stores/{id}, GET /api/stores (koordinatalar), GET /api/products.
+ */
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { View, Text, StyleSheet, Image, TouchableOpacity } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { api } from "../api";
+import { colors, radius, spacing, font, border } from "../theme";
+import { SkeletonCatalog } from "../ui/Skeleton";
+import { Product, StoreDetail, StoreLite, toliqUrl } from "../types";
+import { useCart } from "../cart/CartContext";
+import { ProductGrid, Toast } from "../ui/ProductGrid";
+import { Badge } from "../ui/Form";
+import { googleMapsUrl, openUrl, callPhone } from "../maps";
+
+export default function StoreScreen({ route, navigation }: any) {
+  const storeId: number = route.params?.storeId;
+  const { add } = useCart();
+  const [store, setStore] = useState<(StoreDetail & Partial<StoreLite>) | null>(null);
+  const [items, setItems] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const load = useCallback(async () => {
+    const [d, l, p] = await Promise.all([
+      api<StoreDetail>(`/api/stores/${storeId}`), api<StoreLite[]>("/api/stores"), api<Product[]>("/api/products"),
+    ]);
+    const lite = (l.ok && Array.isArray(l.data) ? l.data : []).find((x) => x.id === storeId);
+    if (d.ok && d.data) setStore({ ...lite, ...d.data });
+    setItems((p.ok && Array.isArray(p.data) ? p.data : []).filter((x) => x.store_id === storeId));
+    setLoading(false);
+  }, [storeId]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  function qoshildi(p: Product) {
+    add(p, null, null);
+    setToast(`${p.nomi} — savatga qo'shildi`);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setToast(null), 1800);
+  }
+
+  if (loading) return <View style={s.container}><SkeletonCatalog /></View>;
+  if (!store) return <View style={s.container}><Text style={s.bosh}>Do'kon topilmadi.</Text></View>;
+
+  const kafe = store.turi === "kafe";
+  const xarita = googleMapsUrl(store.lokatsiya_lat, store.lokatsiya_lng, store.manzil);
+
+  const header = (
+    <View style={s.head}>
+      <View style={s.img}>
+        {store.logo ? <Image source={{ uri: toliqUrl(store.logo)! }} style={s.imgIn} /> : <Text style={{ fontSize: 44 }}>{kafe ? "🍽️" : "🏪"}</Text>}
+      </View>
+      <View style={s.info}>
+        <Text style={s.nom}>{store.nomi}</Text>
+        {kafe && <Badge text={store.ochiq === false ? "● Yopiq" : "● Ochiq"} tone={store.ochiq === false ? "bad" : "ok"} />}
+        {store.sotish_toxtatilgan && <Badge text="Hozircha sotish to'xtatilgan" tone="warn" />}
+        {!!store.boshqaruvchi_ismi && <Text style={s.row}>👤 {store.boshqaruvchi_ismi}</Text>}
+        {!!store.manzil && (
+          <TouchableOpacity disabled={!xarita} onPress={() => openUrl(xarita)}>
+            <Text style={s.row}>📍 {store.manzil}{xarita ? <Text style={s.link}>  Xaritada</Text> : null}</Text>
+          </TouchableOpacity>
+        )}
+        {!!store.tel && (
+          <TouchableOpacity onPress={() => callPhone(store.tel)}>
+            <Text style={s.row}>📞 <Text style={s.link}>{store.tel}</Text></Text>
+          </TouchableOpacity>
+        )}
+        {!!store.ish_vaqti && <Text style={s.row}>🕘 {store.ish_vaqti}</Text>}
+        {kafe && !!store.tayyorlanish_vaqti && <Text style={s.row}>⏱ Tayyorlanish: ~{store.tayyorlanish_vaqti} daq</Text>}
+      </View>
+    </View>
+  );
+
+  return (
+    <View style={s.container}>
+      <TouchableOpacity style={s.back} onPress={() => navigation.goBack()}>
+        <Ionicons name="chevron-back" size={22} color={colors.text} /><Text style={s.backText}>Orqaga</Text>
+      </TouchableOpacity>
+      <ProductGrid data={items} kafe={kafe} kafeOchiq={{ [storeId]: store.ochiq !== false }} header={header}
+        onRefresh={load} onAdd={qoshildi} onOpen={(p) => navigation.navigate("Product", { product: p, kafe })}
+        empty="Bu do'konda hozircha tovar yo'q." />
+      <Toast text={toast} />
+    </View>
+  );
 }
-const styles=StyleSheet.create({page:{flex:1,backgroundColor:colors.bgSoft},center:{flex:1,alignItems:"center",justifyContent:"center"},hero:{backgroundColor:colors.bg,alignItems:"center",padding:22,paddingTop:30,...border.hair},logo:{width:86,height:86,borderRadius:25},logoEmpty:{width:86,height:86,borderRadius:25,backgroundColor:colors.brandSoft,alignItems:"center",justifyContent:"center"},title:{fontSize:22,fontWeight:"900",color:colors.text,marginTop:12},badge:{fontSize:10,fontWeight:"900",letterSpacing:1,color:colors.brand,marginTop:5},open:{fontSize:12,fontWeight:"900",marginTop:7},openYes:{color:colors.store},openNo:{color:colors.sale},info:{fontSize:12,color:colors.textMuted,marginTop:7},notice:{margin:14,padding:13,borderRadius:12,backgroundColor:colors.saleSoft},noticeText:{fontSize:12,fontWeight:"900",color:colors.sale,textAlign:"center"},section:{fontSize:17,fontWeight:"900",color:colors.text,margin:16,marginBottom:8},product:{marginHorizontal:14,marginBottom:8,backgroundColor:colors.bg,borderRadius:13,padding:10,flexDirection:"row",alignItems:"center",gap:11,...border.hair},productImage:{width:60,height:60,borderRadius:10},productImageEmpty:{width:60,height:60,borderRadius:10,backgroundColor:colors.secondaryBg,alignItems:"center",justifyContent:"center"},productName:{fontSize:13,fontWeight:"800",color:colors.text},price:{fontSize:14,fontWeight:"900",color:colors.brand,marginTop:5},empty:{color:colors.textMuted,padding:18}});
+
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: colors.bgSoft },
+  bosh: { textAlign: "center", color: colors.textMuted, marginTop: 60 },
+  back: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.md, paddingTop: 48, paddingBottom: 6, backgroundColor: colors.bg },
+  backText: { fontWeight: "700", color: colors.text },
+  head: { flexDirection: "row", gap: spacing.md, padding: spacing.lg, backgroundColor: colors.bg, marginBottom: spacing.md },
+  img: { width: 120, height: 120, borderRadius: radius.lg, backgroundColor: colors.secondaryBg, overflow: "hidden", alignItems: "center", justifyContent: "center", ...border.hair },
+  imgIn: { width: 120, height: 120 },
+  info: { flex: 1, gap: 4 },
+  nom: { fontSize: font.h2, fontWeight: "900", color: colors.text },
+  row: { fontSize: font.small, color: colors.textMuted },
+  link: { color: colors.info, fontWeight: "700" },
+});

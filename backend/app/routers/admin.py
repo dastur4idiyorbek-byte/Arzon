@@ -362,3 +362,21 @@ def delete_zone(zone_id: int, admin_id: int = Depends(require_admin), db: Sessio
     db.delete(zone)
     db.commit()
     return {"ochirildi": True}
+
+
+class VerifyCodeBody(BaseModel):
+    kod: str = Field(min_length=1, max_length=12)
+
+
+@router.post("/stores/{store_id}/verify-code")
+def verify_pickup_code(store_id: int, payload: VerifyCodeBody, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Seller checks the buyer's order code at the pickup point before handing the goods over."""
+    check_store_access(admin_id, store_id, db)
+    order = db.scalar(select(Order).where(Order.store_id == store_id, Order.kod == payload.kod.strip().upper()))
+    if order is None or order.tolov_holati != "tasdiqlandi":
+        raise HTTPException(404, "Bunday kodli tasdiqlangan buyurtma topilmadi.")
+    buyer = db.get(User, order.user_id)
+    return {"id": order.id, "holat": order.holat, "yetkazish_turi": order.yetkazish_turi,
+            "mahsulotlar": order.mahsulotlar, "jami_narx": float(order.jami_narx),
+            "qoldiq_summa": float(order.qoldiq_summa), "mijoz_ism": buyer.ism if buyer else None,
+            "mijoz_tel": buyer.tel if buyer else None}
