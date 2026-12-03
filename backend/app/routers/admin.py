@@ -6,8 +6,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Product, PromoCode, Store, PickupPoint, Order, User
-from ..security import require_admin, check_store_access
+from ..models import Product, PromoCode, Store, PickupPoint, Order, User, YetkazishHudud
+from ..security import require_admin, check_store_access, get_admin_store_ids, is_super_admin
 from ..services.push import push_store_admins, push_user
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -27,6 +27,7 @@ class ProductBody(BaseModel):
     tavsif: str | None = None
     miqdor: int | None = Field(default=None, ge=0)
     skidka_foizi: int = Field(default=0, ge=0, le=100)
+    skidka_muddati: datetime | None = None
 
 
 class StoreProfile(BaseModel):
@@ -64,6 +65,8 @@ class PromoBody(BaseModel):
 @router.patch("/stores/{store_id}")
 def update_store(store_id: int, payload: StoreProfile, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
     store = check_store_access(admin_id, store_id, db)
+    if payload.yetkazish_rejimi is not None and payload.yetkazish_rejimi not in ("ozi", "platforma"):
+        raise HTTPException(400, "yetkazish_rejimi 'ozi' yoki 'platforma' bo'lishi kerak.")
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(store, field, value)
     db.commit()
@@ -223,3 +226,139 @@ def reject_receipt(order_id: int, admin_id: int = Depends(require_admin), db: Se
     db.commit()
     push_user(db, db.get(User, order.user_id), "To'lov rad etildi", "Buyurtma cheki tasdiqlanmadi.", {"type": "order", "order_id": order.id})
     return {"id": order.id, "tolov_holati": order.tolov_holati}
+
+
+class ZoneBody(BaseModel):
+    hudud_nomi: str
+    vaqt_oraligi: str | None = None
+    boshlanish_soati: str | None = None
+    narx: float = Field(default=0, ge=0)
+    faol: bool = True
+
+
+def _zone_out(z: YetkazishHudud) -> dict:
+    return {"id": z.id, "hudud_nomi": z.hudud_nomi, "vaqt_oraligi": z.vaqt_oraligi,
+            "boshlanish_soati": z.boshlanish_soati, "narx": float(z.narx), "faol": z.faol}
+
+
+@router.get("/stores")
+def my_stores(admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    admin = db.get(User, admin_id)
+    stores = db.scalars(select(Store)).all() if is_super_admin(admin) else [
+        s for s in db.scalars(select(Store)).all() if s.id in get_admin_store_ids(admin_id, db)]
+    return [{"id": s.id, "nomi": s.nomi, "turi": s.turi, "tarif_turi": s.tarif_turi, "holat": s.holat,
+             "ochiq": s.ochiq, "yetkazish_rejimi": s.yetkazish_rejimi, "mahsulot_limiti": s.mahsulot_limiti,
+             "tolov_usullari": s.tolov_usullari or [],
+             "obuna_tugashi": (s.arenda_muddati_tugashi or s.obuna_muddati_tugashi).isoformat()
+             if (s.arenda_muddati_tugashi or s.obuna_muddati_tugashi) else None} for s in stores]
+
+
+@router.get("/stores/{store_id}/orders")
+def store_orders(store_id: int, holat: str | None = None, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    check_store_access(admin_id, store_id, db)
+    query = select(Order).where(Order.store_id == store_id).order_by(Order.id.desc())
+    if holat:
+        query = query.where(Order.holat == holat)
+    result = []
+    for o in db.scalars(query).all():
+        buyer = db.get(User, o.user_id)
+        result.append({
+            "id": o.id, "holat": o.holat, "tolov_holati": o.tolov_holati, "mahsulotlar": o.mahsulotlar,
+            "jami_narx": float(o.jami_narx), "oldindan_summa": float(o.oldindan_summa),
+            "qoldiq_summa": float(o.qoldiq_summa), "yetkazish_turi": o.yetkazish_turi,
+            "yetkazish_rejimi": o.yetkazish_rejimi, "manzil": o.manzil, "hudud_nomi": o.hudud_nomi,
+            "chek_rasm_url": o.chek_rasm_url, "ai_ochigan_summa": float(o.ai_ochigan_summa) if o.ai_ochigan_summa is not None else None,
+            "ai_xulosasi": o.ai_xulosasi, "mijoz_ism": buyer.ism if buyer else None, "mijoz_tel": buyer.tel if buyer else None,
+            "yaratilgan_vaqt": o.yaratilgan_vaqt.isoformat() if o.yaratilgan_vaqt else None})
+    return result
+
+
+@router.post("/orders/{order_id}/delivered")
+def handed_over(order_id: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Seller hands the goods over: pickup orders and orders the store delivers itself."""
+    order = db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(404, "Buyurtma topilmadi.")
+    check_store_access(admin_id, order.store_id, db)
+    if order.yetkazish_turi == "kuryer" and order.yetkazish_rejimi == "platforma":
+        raise HTTPException(400, "Bu buyurtmani platforma kuryeri topshiradi.")
+    if order.holat not in ("tayyorlanmoqda", "yolda"):
+        raise HTTPException(400, "Buyurtma topshirishga tayyor emas.")
+    order.holat = "topshirildi"
+    db.commit()
+    push_user(db, db.get(User, order.user_id), "Buyurtma topshirildi", "Xaridingiz uchun rahmat!", {"type": "order", "order_id": order.id})
+    return {"id": order.id, "holat": order.holat}
+
+
+@router.get("/stores/{store_id}/products")
+def store_products(store_id: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    check_store_access(admin_id, store_id, db)
+    rows = db.scalars(select(Product).where(Product.store_id == store_id).order_by(Product.id.desc())).all()
+    return [{"id": p.id, "nomi": p.nomi, "narxi": float(p.narxi), "yakuniy_narx": float(p.yakuniy_narx) if p.yakuniy_narx is not None else None,
+             "skidka_foizi": p.skidka_foizi, "skidka_muddati": p.skidka_muddati.isoformat() if p.skidka_muddati else None,
+             "kategoriya": p.kategoriya, "holat_turi": p.holat_turi, "miqdor": p.miqdor, "stop_list": p.stop_list,
+             "rasm_url": p.rasm_url} for p in rows]
+
+
+@router.get("/stores/{store_id}/pickup-points")
+def list_pickups(store_id: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    check_store_access(admin_id, store_id, db)
+    rows = db.scalars(select(PickupPoint).where(PickupPoint.store_id == store_id)).all()
+    return [{"id": r.id, "nomi": r.nomi, "manzil": r.manzil, "ish_vaqti": r.ish_vaqti, "rasm_url": r.rasm_url,
+             "lokatsiya_lat": float(r.lokatsiya_lat) if r.lokatsiya_lat is not None else None,
+             "lokatsiya_lng": float(r.lokatsiya_lng) if r.lokatsiya_lng is not None else None,
+             "google_maps_link": r.google_maps_link, "holat": r.holat} for r in rows]
+
+
+@router.delete("/pickup-points/{point_id}")
+def delete_pickup(point_id: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    point = db.get(PickupPoint, point_id)
+    if point is None:
+        raise HTTPException(404, "Punkt topilmadi.")
+    store = check_store_access(admin_id, point.store_id, db)
+    if store.tarif_turi == "lite":
+        others = db.scalar(select(func.count(PickupPoint.id)).where(PickupPoint.store_id == store.id, PickupPoint.id != point.id)) or 0
+        if others == 0:
+            raise HTTPException(400, "Lite do'konda kamida bitta punkt bo'lishi kerak.")
+    db.delete(point)
+    db.commit()
+    return {"ochirildi": True}
+
+
+@router.get("/stores/{store_id}/zones")
+def store_zones(store_id: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    check_store_access(admin_id, store_id, db)
+    return [_zone_out(z) for z in db.scalars(select(YetkazishHudud).where(YetkazishHudud.store_id == store_id)).all()]
+
+
+@router.post("/stores/{store_id}/zones")
+def add_zone(store_id: int, payload: ZoneBody, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    check_store_access(admin_id, store_id, db)
+    zone = YetkazishHudud(store_id=store_id, **payload.model_dump())
+    db.add(zone)
+    db.commit()
+    db.refresh(zone)
+    return _zone_out(zone)
+
+
+@router.patch("/zones/{zone_id}")
+def update_zone(zone_id: int, payload: ZoneBody, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    zone = db.get(YetkazishHudud, zone_id)
+    if zone is None or zone.store_id is None:
+        raise HTTPException(404, "Hudud topilmadi.")
+    check_store_access(admin_id, zone.store_id, db)
+    for field, value in payload.model_dump().items():
+        setattr(zone, field, value)
+    db.commit()
+    return _zone_out(zone)
+
+
+@router.delete("/zones/{zone_id}")
+def delete_zone(zone_id: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    zone = db.get(YetkazishHudud, zone_id)
+    if zone is None or zone.store_id is None:
+        raise HTTPException(404, "Hudud topilmadi.")
+    check_store_access(admin_id, zone.store_id, db)
+    db.delete(zone)
+    db.commit()
+    return {"ochirildi": True}

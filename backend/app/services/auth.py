@@ -17,17 +17,27 @@ def make_token(user_id: int) -> str:
 def decode_token(token: str) -> int | None:
     try: return int(jwt.decode(token,settings.jwt_secret,algorithms=["HS256"])["sub"])
     except Exception: return None
+def _verified_email(user) -> bool:
+    return bool(user and user.email and (user.google_sub or user.apple_sub))
+def is_super_admin(user) -> bool:
+    if user is None: return False
+    if user.telegram_id and user.telegram_id in settings.super_admin_telegram_id_list: return True
+    return _verified_email(user) and user.email.lower() in settings.super_admin_email_list
+def has_courier_role(user) -> bool:
+    if user is None: return False
+    if user.is_kuryer: return True
+    if user.telegram_id and user.telegram_id in settings.kuryer_telegram_id_list: return True
+    return _verified_email(user) and user.email.lower() in settings.kuryer_email_list
 def roles(db: Session,user: User) -> list[str]:
     result=["mijoz"]
-    if user.email and user.email.lower() in settings.super_admin_email_list: result.append("super_admin")
-    if user.is_kuryer or (user.email and user.email.lower() in settings.kuryer_email_list): result.append("kuryer")
+    if is_super_admin(user): result.append("super_admin")
+    if has_courier_role(user): result.append("kuryer")
     if any(user.id in (s.admin_ids or []) for s in db.scalars(select(Store)).all()): result.append("admin")
     return result
 def user_by_admin_id(db: Session, user_id: int | None) -> User | None: return db.get(User,user_id) if user_id else None
 def get_by_email(db: Session,email: str) -> User | None: return db.scalar(select(User).where(User.email==email.strip().lower()))
 def register_email(db: Session,email: str,parol: str,ism: str|None) -> User:
     u=User(email=email.strip().lower(),parol_hash=hash_password(parol),ism=(ism or "").strip() or None)
-    if u.email in settings.kuryer_email_list: u.is_kuryer=True
     db.add(u); db.commit(); db.refresh(u); return u
 def verify_google(id_token: str) -> dict|None:
     try:
@@ -53,7 +63,6 @@ def oauth_get_or_create(db: Session,provider: str,sub: str,email: str|None,ism: 
         u=User(ism=(ism or "").strip() or None,email=email.strip().lower() if email else None);db.add(u)
     setattr(u,"google_sub" if provider=="google" else "apple_sub",sub)
     if email and not u.email:u.email=email.strip().lower()
-    if u.email and u.email.lower() in settings.kuryer_email_list:u.is_kuryer=True
     db.commit();db.refresh(u);return u
 def make_reset_token(db: Session,user: User)->str:
     token=secrets.token_urlsafe(24);user.parol_reset_token=token;user.parol_reset_muddat=_now()+timedelta(hours=1);db.commit();return token

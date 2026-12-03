@@ -9,7 +9,6 @@ Ko‘p sotuvchili onlayn savdo platformasi uchun FastAPI backend va React Native
 - `backend/app/routers/` — autentifikatsiya, katalog, buyurtmalar, admin, kuryer va media API’lari
 - `backend/app/services/` — autentifikatsiya, push-bildirishnoma va kunlik vazifalar
 - `mobile/` — React Native ilova
-- `bots/` — Telegram botlari
 
 ## Ishga tushirish
 
@@ -24,8 +23,17 @@ Testlar:
 python -m pytest backend/tests -v
 ```
 
+## Telegram orqali kirish (sozlash)
+
+1. @BotFather da bot yarating, token va username oling.
+2. Render'da `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` (uzun tasodifiy qator), `PUBLIC_BASE_URL`, `SUPER_ADMIN_TELEGRAM_IDS` o'zgaruvchilarini kiriting.
+3. Backend ishga tushganda webhook o'zi ulanadi.
+4. Ilova `POST /api/auth/telegram/start` dan havola oladi, foydalanuvchi botda tasdiqlaydi, ilova `POST /api/auth/telegram/poll` ni so'rab turadi va tokenni oladi.
+
 ## Muhim holatlar
 
-- Super-admin ro‘li `SUPER_ADMIN_EMAILS` env parametri orqali belgilanadi.
-- Kuryer ro‘li `is_kuryer=True` yoki `KURYER_EMAILS` orqali beriladi.
+- Super-admin ro‘li `SUPER_ADMIN_TELEGRAM_IDS` orqali belgilanadi (email orqali faqat Google/Apple bilan kirilganda).
+- Kuryer ro‘li `is_kuryer=True`, `KURYER_TELEGRAM_IDS` yoki tasdiqlangan email orqali beriladi.
+- Mijoz buyurtmani o‘zi bekor qila olmaydi (boshlanishda ataylab o‘chirilgan).
+- Parolni emailga tiklash hali ulanmagan.
 - `demo_tozalash.py` ARZON 2.0 da bekor qilingan eski demo-tozalash skriptidir.

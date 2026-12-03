@@ -10,12 +10,13 @@ from ..models import Product, Store, User, _as_aware, _now
 from .push import push_user
 
 logger = logging.getLogger("arzon.daily")
+TZ = ZoneInfo("Asia/Bishkek")
 _scheduler: BackgroundScheduler | None = None
 
 
 def daily_maintenance() -> dict:
     now = _now()
-    target_date = (now + timedelta(days=2)).date()
+    target_date = (now + timedelta(days=2)).astimezone(TZ).date()
     expired_discounts = suspended = reminders = 0
     with SessionLocal() as db:
         for product in db.scalars(select(Product).where(Product.skidka_foizi > 0, Product.skidka_muddati.is_not(None))).all():
@@ -28,7 +29,7 @@ def daily_maintenance() -> dict:
             if expiry is None:
                 continue
             recipients = [db.get(User, uid) for uid in (store.admin_ids or [])]
-            if expiry.date() == target_date and expiry > now:
+            if expiry.astimezone(TZ).date() == target_date and expiry > now:
                 for recipient in recipients:
                     if recipient:
                         reminders += int(push_user(db, recipient, "Obuna tugayapti", f"{store.nomi} do'koni obunasi 2 kun ichida tugaydi.", {"type": "subscription", "store_id": store.id}))
@@ -47,7 +48,7 @@ def start_daily_jobs() -> None:
     global _scheduler
     if _scheduler and _scheduler.running:
         return
-    _scheduler = BackgroundScheduler(timezone=ZoneInfo("Asia/Bishkek"))
+    _scheduler = BackgroundScheduler(timezone=TZ)
     _scheduler.add_job(daily_maintenance, "cron", hour=21, minute=0, id="arzon-daily", replace_existing=True)
     _scheduler.start()
 

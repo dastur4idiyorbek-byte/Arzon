@@ -26,8 +26,7 @@ def get_current_user(
     return user
 
 
-def is_super_admin(user: User | None) -> bool:
-    return bool(user and user.email and user.email.lower() in settings.super_admin_email_list)
+from .services.auth import has_courier_role, is_super_admin  # noqa: E402,F401
 
 
 def require_super_admin(user: User = Depends(get_current_user)) -> User:
@@ -62,7 +61,7 @@ def get_admin_store_ids(admin_id: int, db: Session) -> list[int]:
 
 
 def require_kuryer(user: User = Depends(get_current_user)) -> User:
-    if not (user.is_kuryer or (user.email and user.email.lower() in settings.kuryer_email_list)):
+    if not has_courier_role(user):
         raise HTTPException(status_code=403, detail="Kuryer huquqi yo'q.")
     return user
 
@@ -85,7 +84,3 @@ class RateLimiter:
 
     def reset(self, key: str) -> None:
         self._hits.pop(key, None)
-
-
-def enforce_code_rate_limit(key: str) -> None:
-    raise HTTPException(status_code=410, detail="Mahfiy kod ARZON 2.0 da mavjud emas.")

@@ -28,6 +28,8 @@ class User(Base):
     parol_reset_muddat: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_kuryer: Mapped[bool] = mapped_column(Boolean, default=False)
     instagram_id: Mapped[str | None] = mapped_column(String(128), unique=True, index=True, nullable=True)
+    telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, index=True, nullable=True)
+    telegram_username: Mapped[str | None] = mapped_column(String(64), nullable=True)
     expo_push_token: Mapped[str | None] = mapped_column(String(255), nullable=True)
     yaratilgan_vaqt: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
@@ -158,6 +160,10 @@ class Order(Base):
     ai_xulosasi: Mapped[str | None] = mapped_column(String(32), nullable=True)
     tasdiqlangan_vaqt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     kuryer_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    yetkazish_rejimi: Mapped[str] = mapped_column(String(20), default="ozi")  # ozi|platforma
+    hudud_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    hudud_nomi: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    boshlanish_soati: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
 
 class PromoCode(Base):
@@ -211,6 +217,7 @@ class Shikoyat(Base):
     rasm_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     holat: Mapped[str] = mapped_column(String(20), default="yangi")
     admin_javobi: Mapped[str | None] = mapped_column(Text, nullable=True)
+    yaratilgan_vaqt: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 class SotuvchiTolovUsuli(Base):
@@ -235,3 +242,15 @@ class PlatformaTolovUsuli(Base):
     qr_rasm_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     faol: Mapped[bool] = mapped_column(Boolean, default=True)
     tartib_raqami: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class TelegramLogin(Base):
+    """One-time login session confirmed through the ARZON Telegram bot."""
+    __tablename__ = "telegram_loginlar"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    holat: Mapped[str] = mapped_column(String(20), default="kutilmoqda")  # kutilmoqda|tasdiqlandi|ishlatildi
+    telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    ism: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    yaratilgan_vaqt: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

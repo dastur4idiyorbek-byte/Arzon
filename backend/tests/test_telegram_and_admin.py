@@ -1,0 +1,170 @@
+"""Telegram login, role safety, complaints, zone delivery and seller panel."""
+from backend.app.config import settings
+from backend.app.database import SessionLocal
+from backend.app.models import Order, Product, Store, User, YetkazishHudud
+from backend.tests.test_step3 import _register, _store, _tg_user
+
+SECRET = {"X-Telegram-Bot-Api-Secret-Token": "s3cret"}
+
+
+def _configure(monkeypatch):
+    monkeypatch.setattr(settings, "telegram_bot_username", "arzon_test_bot")
+    monkeypatch.setattr(settings, "telegram_webhook_secret", "s3cret")
+    monkeypatch.setattr(settings, "telegram_bot_token", "")  # no real Telegram calls in tests
+
+
+def _confirm(client, token, tg_id=4242, name="Ali"):
+    client.post("/api/telegram/webhook", headers=SECRET, json={"message": {
+        "chat": {"id": tg_id, "type": "private"}, "text": f"/start {token}", "from": {"id": tg_id}}})
+    client.post("/api/telegram/webhook", headers=SECRET, json={"callback_query": {
+        "id": "1", "data": f"ok:{token}", "from": {"id": tg_id, "first_name": name, "username": "ali_u"}}})
+
+
+def test_telegram_login_flow(client, monkeypatch):
+    _configure(monkeypatch)
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "4242")
+    start = client.post("/api/auth/telegram/start").json()
+    assert start["bot_url"] == f"https://t.me/arzon_test_bot?start={start['token']}"
+    assert client.post("/api/auth/telegram/poll", json={"token": start["token"]}).json() == {"holat": "kutilmoqda"}
+    _confirm(client, start["token"])
+    done = client.post("/api/auth/telegram/poll", json={"token": start["token"]}).json()
+    assert done["holat"] == "tasdiqlandi" and done["token"]
+    assert done["user"]["telegram_id"] == 4242 and "super_admin" in done["roles"]
+    # one-time use
+    assert client.post("/api/auth/telegram/poll", json={"token": start["token"]}).status_code == 410
+    # the issued token really works
+    headers = {"Authorization": f"Bearer {done['token']}"}
+    assert client.get("/api/super-admin/reports", headers=headers).status_code == 200
+
+
+def test_telegram_start_without_confirm_button_does_not_log_in(client, monkeypatch):
+    _configure(monkeypatch)
+    token = client.post("/api/auth/telegram/start").json()["token"]
+    client.post("/api/telegram/webhook", headers=SECRET, json={"message": {
+        "chat": {"id": 9, "type": "private"}, "text": f"/start {token}", "from": {"id": 9}}})
+    assert client.post("/api/auth/telegram/poll", json={"token": token}).json()["holat"] == "kutilmoqda"
+
+
+def test_webhook_rejects_wrong_or_missing_secret(client, monkeypatch):
+    _configure(monkeypatch)
+    assert client.post("/api/telegram/webhook", json={}).status_code == 403
+    assert client.post("/api/telegram/webhook", headers={"X-Telegram-Bot-Api-Secret-Token": "bad"}, json={}).status_code == 403
+    monkeypatch.setattr(settings, "telegram_webhook_secret", "")
+    assert client.post("/api/telegram/webhook", headers=SECRET, json={}).status_code == 403
+
+
+def test_unverified_email_never_becomes_super_admin_or_courier(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_emails", "boss@example.test")
+    monkeypatch.setattr(settings, "kuryer_emails", "boss@example.test")
+    headers, _ = _register(client, "boss@example.test")
+    assert client.get("/api/super-admin/reports", headers=headers).status_code == 403
+    assert client.get("/api/courier/orders", headers=headers).status_code == 403
+    assert client.get("/api/auth/me", headers=headers).json()["roles"] == ["mijoz"]
+
+
+def _order(client, headers, pid, **body):
+    payload = {"items": [{"product_id": pid, "soni": 1}], "yetkazish_turi": "kuryer", "manzil": "x"}
+    payload.update(body)
+    return client.post("/api/checkout", headers=headers, json=payload)
+
+
+def test_complaint_flow(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777)
+    buyer, _ = _tg_user(1)
+    other, _ = _tg_user(2)
+    _, pid = _store()
+    oid = _order(client, buyer, pid).json()["buyurtmalar"][0]["id"]
+    assert client.post("/api/shikoyat", headers=other, json={"order_id": oid, "matn": "yomon"}).status_code == 404
+    created = client.post("/api/shikoyat", headers=buyer, json={"order_id": oid, "matn": "Tovar kech keldi"})
+    assert created.status_code == 200
+    cid = created.json()["id"]
+    assert len(client.get("/api/super-admin/complaints", headers=boss).json()) == 1
+    assert client.get("/api/super-admin/complaints", headers=buyer).status_code == 403
+    client.post(f"/api/super-admin/complaints/{cid}/reply", headers=boss, json={"admin_javobi": "Uzr so'raymiz"})
+    mine = client.get("/api/shikoyat", headers=buyer).json()
+    assert mine[0]["holat"] == "hal_qilindi" and mine[0]["admin_javobi"] == "Uzr so'raymiz"
+
+
+def test_platform_delivery_uses_zone_price_and_courier_filters(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777)
+    buyer, _ = _tg_user(1)
+    courier, _ = _tg_user(5, is_kuryer=True)
+    sid, pid = _store(kuryer_narxi=20)
+    zone_id = client.post("/api/super-admin/zones", headers=boss, json={
+        "hudud_nomi": "Markaz", "boshlanish_soati": "14:00", "narx": 35}).json()["id"]
+    client.post("/api/super-admin/platform-setting", headers=boss, params={"faqat_platforma_kuryeri": "true"})
+
+    assert _order(client, buyer, pid).status_code == 400  # zone is required
+    o = _order(client, buyer, pid, hudud_id=zone_id).json()["buyurtmalar"][0]
+    assert o["oldindan_summa"] == 50 + 35 and o["qoldiq_summa"] == 50  # 50% of 100 + zone price
+
+    with SessionLocal() as db:
+        order = db.get(Order, o["id"]); order.tolov_holati = "tasdiqlandi"; order.holat = "yangi"; db.commit()
+    assert len(client.get("/api/courier/orders", headers=courier, params={"hudud_id": zone_id}).json()) == 1
+    assert client.get("/api/courier/orders", headers=courier, params={"soat": "09:00"}).json() == []
+    assert client.post(f"/api/courier/orders/{o['id']}/take", headers=courier).status_code == 200
+
+
+def test_store_delivering_itself_is_not_offered_to_couriers(client):
+    buyer, _ = _tg_user(1)
+    courier, _ = _tg_user(5, is_kuryer=True)
+    _, pid = _store()
+    o = _order(client, buyer, pid).json()["buyurtmalar"][0]
+    with SessionLocal() as db:
+        order = db.get(Order, o["id"]); order.tolov_holati = "tasdiqlandi"; order.holat = "yangi"; db.commit()
+    assert client.get("/api/courier/orders", headers=courier).json() == []
+    assert client.post(f"/api/courier/orders/{o['id']}/take", headers=courier).status_code == 400
+
+
+def test_seller_panel_orders_handover_and_payment_methods(client):
+    seller, seller_id = _tg_user(10, "Seller")
+    buyer, _ = _tg_user(1)
+    stranger, _ = _tg_user(2)
+    methods = [{"turi": "karta", "nomi": "Optima", "qiymat": "9999"}]
+    sid, pid = _store(admin_ids=[seller_id], tolov_usullari=methods)
+    o = _order(client, buyer, pid, yetkazish_turi="pickup").json()["buyurtmalar"][0]
+
+    assert client.get(f"/api/orders/{o['id']}/tolov-usullari", headers=buyer).json()["tolov_usullari"] == methods
+    assert client.get(f"/api/orders/{o['id']}/tolov-usullari", headers=stranger).status_code == 404
+
+    listed = client.get(f"/api/admin/stores/{sid}/orders", headers=seller).json()
+    assert [x["id"] for x in listed] == [o["id"]]
+    assert client.get(f"/api/admin/stores/{sid}/orders", headers=stranger).status_code == 403
+    assert [s["id"] for s in client.get("/api/admin/stores", headers=seller).json()] == [sid]
+
+    with SessionLocal() as db:
+        order = db.get(Order, o["id"]); order.tolov_holati = "tasdiqlandi"; order.holat = "yangi"; db.commit()
+    assert client.post(f"/api/admin/orders/{o['id']}/accept", headers=seller).status_code == 200
+    assert client.post(f"/api/admin/orders/{o['id']}/delivered", headers=seller).json()["holat"] == "topshirildi"
+
+
+def test_seller_zones_crud_and_checkout_requires_zone(client):
+    seller, seller_id = _tg_user(10)
+    buyer, _ = _tg_user(1)
+    sid, pid = _store(admin_ids=[seller_id], kuryer_narxi=20)
+    zid = client.post(f"/api/admin/stores/{sid}/zones", headers=seller, json={"hudud_nomi": "A", "narx": 15}).json()["id"]
+    assert _order(client, buyer, pid).status_code == 400
+    o = _order(client, buyer, pid, hudud_id=zid).json()["buyurtmalar"][0]
+    assert o["oldindan_summa"] == 50 + 15
+    assert client.delete(f"/api/admin/zones/{zid}", headers=seller).status_code == 200
+
+
+def test_public_tariffs_and_super_admin_tariff_crud(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777)
+    tid = client.post("/api/super-admin/tariffs", headers=boss, json={"turi": "lite", "nomi": "Lite", "mahsulot_limiti": 10, "oylik_narx": 100}).json()["id"]
+    assert [t["nomi"] for t in client.get("/api/tariflar").json()] == ["Lite"]
+    client.patch(f"/api/super-admin/tariffs/{tid}", headers=boss, json={"faol": False})
+    assert client.get("/api/tariflar").json() == []
+
+
+def test_broadcast_and_admin_assignment(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777)
+    _, uid = _tg_user(3)
+    sid, _ = _store()
+    assert client.post("/api/super-admin/broadcast", headers=boss, json={"title": "t", "body": "b"}).json() == {"yuboriladi": 0}
+    assert client.post(f"/api/super-admin/stores/{sid}/admins/{uid}", headers=boss).json()["admin_ids"] == [uid]
+    assert client.delete(f"/api/super-admin/stores/{sid}/admins/{uid}", headers=boss).json()["admin_ids"] == []

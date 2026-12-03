@@ -5,7 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Product, Store, YetkazishHudud, PromoCode, _as_aware, _now
+from ..models import (ObunaTarif, PlatformaTolovUsuli, Product, PromoCode, Store, User, YetkazishHudud,
+                      _as_aware, _now)
+from ..security import get_current_user
 
 router = APIRouter(prefix="/api", tags=["catalog"])
 
@@ -87,3 +89,20 @@ def promo_check(payload: PromoCheck, db: Session = Depends(get_db)):
         return {"ok": False, "sabab": "Promo kod muddati tugagan."}
     return {"ok": True, "kod": promo.kod, "chegirma_foizi": promo.chegirma_foizi,
             "store_id": promo.store_id}
+
+
+@router.get("/tariflar")
+def public_tariffs(db: Session = Depends(get_db)):
+    """Subscription plans a future seller can choose from."""
+    rows = db.scalars(select(ObunaTarif).where(ObunaTarif.faol.is_(True)).order_by(ObunaTarif.oylik_narx)).all()
+    return [{"id": t.id, "turi": t.turi, "nomi": t.nomi, "mahsulot_limiti": t.mahsulot_limiti,
+             "oylik_narx": float(t.oylik_narx)} for t in rows]
+
+
+@router.get("/platform/tolov-usullari")
+def platform_payment_methods(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Where a seller pays the subscription (signed-in users only)."""
+    rows = db.scalars(select(PlatformaTolovUsuli).where(PlatformaTolovUsuli.faol.is_(True))
+                      .order_by(PlatformaTolovUsuli.tartib_raqami)).all()
+    return [{"id": m.id, "turi": m.turi, "nomi": m.nomi, "qiymat": m.qiymat, "egasi": m.egasi,
+             "qr_rasm_url": m.qr_rasm_url} for m in rows]

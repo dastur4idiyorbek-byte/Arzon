@@ -17,11 +17,8 @@ def main() -> None:
         created = seed_if_empty(db)
         if created:
             for d in DEMO:
-                print(
-                    f"✓ Do'kon '{d['nomi']}', admin {d['admin_ids']}, "
-                    f"mahfiy kod {d['mahfiy_kirish_kodi']}"
-                )
-            print("\nDemo ma'lumotlar tayyor. Mahfiy kodlar: MODA01, TEXNO7")
+                print(f"✓ Do'kon '{d['nomi']}' ({len(d['products'])} ta mahsulot)")
+            print("\nDemo ma'lumotlar tayyor.")
         else:
             print("Bazада allaqachon do'konlar bor — seed o'tkazib yuborildi.")
     finally:

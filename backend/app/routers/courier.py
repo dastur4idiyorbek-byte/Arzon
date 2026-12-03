@@ -15,21 +15,29 @@ router = APIRouter(prefix="/api/courier", tags=["courier"])
 def my_zones(db: Session = Depends(get_db), courier: User = Depends(require_kuryer)):
     return [{"id": z.id, "hudud_nomi": z.hudud_nomi, "vaqt_oraligi": z.vaqt_oraligi,
              "boshlanish_soati": z.boshlanish_soati, "narx": float(z.narx), "faol": z.faol}
-            for z in db.scalars(select(YetkazishHudud).where(YetkazishHudud.faol == True)).all()]
+            for z in db.scalars(select(YetkazishHudud).where(YetkazishHudud.faol.is_(True), YetkazishHudud.store_id.is_(None))).all()]
 
 
 @router.get("/orders")
-def available_orders(db: Session = Depends(get_db), courier: User = Depends(require_kuryer)):
+def available_orders(hudud_id: int | None = None, soat: str | None = None,
+                     db: Session = Depends(get_db), courier: User = Depends(require_kuryer)):
+    query = select(Order).where(
+        Order.yetkazish_turi == "kuryer",
+        Order.yetkazish_rejimi == "platforma",
+        Order.holat.in_(["yangi", "tayyorlanmoqda", "yolda"]),
+        Order.kuryer_user_id.is_(None),
+        Order.tolov_holati == "tasdiqlandi",
+    )
+    if hudud_id is not None:
+        query = query.where(Order.hudud_id == hudud_id)
+    if soat:
+        query = query.where(Order.boshlanish_soati == soat)
     return [{"id": o.id, "store_id": o.store_id, "user_id": o.user_id, "jami_narx": float(o.jami_narx),
              "manzil": o.manzil, "lokatsiya_lat": float(o.lokatsiya_lat) if o.lokatsiya_lat is not None else None,
              "lokatsiya_lng": float(o.lokatsiya_lng) if o.lokatsiya_lng is not None else None,
-             "holat": o.holat, "oldindan_summa": float(o.oldindan_summa)}
-            for o in db.scalars(select(Order).where(
-                Order.yetkazish_turi == "kuryer",
-                Order.holat.in_(["yangi", "tayyorlanmoqda", "yolda"]),
-                Order.kuryer_user_id.is_(None),
-                Order.tolov_holati == "tasdiqlandi",
-            )).all()]
+             "holat": o.holat, "oldindan_summa": float(o.oldindan_summa), "qoldiq_summa": float(o.qoldiq_summa),
+             "hudud_id": o.hudud_id, "hudud_nomi": o.hudud_nomi, "boshlanish_soati": o.boshlanish_soati}
+            for o in db.scalars(query.order_by(Order.boshlanish_soati, Order.id)).all()]
 
 
 @router.post("/orders/{order_id}/take")
@@ -37,6 +45,8 @@ def take_order(order_id: int, db: Session = Depends(get_db), courier: User = Dep
     order = db.get(Order, order_id)
     if order is None:
         raise HTTPException(404, "Buyurtma topilmadi.")
+    if order.yetkazish_turi != "kuryer" or order.yetkazish_rejimi != "platforma":
+        raise HTTPException(400, "Bu buyurtmani do'konning o'zi yetkazadi.")
     if order.tolov_holati != "tasdiqlandi":
         raise HTTPException(400, "Buyurtma to'lovi tasdiqlanmagan.")
     if order.holat not in ("yangi", "tayyorlanmoqda"):

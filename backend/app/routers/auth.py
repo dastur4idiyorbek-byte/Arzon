@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from ..database import get_db
 from ..models import User
 from ..services import auth as auth_service
@@ -24,6 +25,7 @@ def _response(db: Session, user: User) -> dict:
         "id": user.id, "arzon_id": user.id, "ism": user.ism, "email": user.email,
         "tel": user.tel, "is_kuryer": user.is_kuryer,
         "instagram_id": user.instagram_id, "expo_push_token": user.expo_push_token,
+        "telegram_id": user.telegram_id, "telegram_username": user.telegram_username,
     }, "roles": auth_service.roles(db, user)}
 
 
@@ -98,7 +100,12 @@ def forgot(payload: ForgotBody, db: Session = Depends(get_db)):
     user = auth_service.get_by_email(db, payload.email)
     if user is None or not user.parol_hash:
         return {"ok": True}
-    return {"ok": True, "reset_token": auth_service.make_reset_token(db, user)}
+    token = auth_service.make_reset_token(db, user)
+    # No e-mail sender is wired yet: the token must never be returned to the caller
+    # (anyone knowing an e-mail could take over the account). Dev-only escape hatch.
+    if settings.debug_return_reset_token:
+        return {"ok": True, "reset_token": token}
+    return {"ok": True}
 
 
 @router.post("/reset")

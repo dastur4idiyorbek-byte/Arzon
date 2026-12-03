@@ -5,14 +5,16 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from .database import init_db
-from .routers import auth, products, orders, chat, instagram, media, admin, super_admin, courier
+from .routers import auth, products, orders, chat, instagram, media, admin, super_admin, courier, telegram_auth, complaints
 from .services.daily import start_daily_jobs, stop_daily_jobs
+from .services.telegram import ensure_webhook
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     start_daily_jobs()
+    ensure_webhook()
     yield
     stop_daily_jobs()
 
@@ -25,6 +27,6 @@ def health():
     return {"status": "ok", "xizmat": "arzon-backend", "version": "2.0.0"}
 
 for route_module in (
-    auth, products, orders, chat, admin, super_admin, courier, instagram, media,
+    auth, telegram_auth, products, orders, chat, admin, super_admin, courier, complaints, instagram, media,
 ):
     app.include_router(route_module.router)
