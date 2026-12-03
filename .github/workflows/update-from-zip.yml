@@ -21,17 +21,20 @@ jobs:
         run: |
           python - <<'PY'
           import zipfile
-          import os
           import shutil
           from pathlib import Path
 
-          archive = Path("Arzon-2.0-yangilangan.zip")
+          archive = Path("ARZON-2.0-yangilangan-final.zip")
           temp = Path("/tmp/arzon_update")
 
           if not archive.exists():
               raise Exception("ZIP fayl topilmadi!")
 
-          temp.mkdir(exist_ok=True)
+          if not zipfile.is_zipfile(archive):
+              raise Exception("Fayl haqiqiy ZIP arxiv emas!")
+
+          shutil.rmtree(temp, ignore_errors=True)
+          temp.mkdir(parents=True)
 
           with zipfile.ZipFile(archive) as z:
               for item in z.infolist():
@@ -50,9 +53,13 @@ jobs:
           root = Path(".")
 
           for item in root.iterdir():
-              if item.name in [".git", ".github",
-                               "Arzon-2.0-yangilangan.zip"]:
+              if item.name in [
+                  ".git",
+                  ".github",
+                  "ARZON-2.0-yangilangan-final.zip"
+              ]:
                   continue
+
               if item.is_dir():
                   shutil.rmtree(item)
               else:
@@ -61,13 +68,15 @@ jobs:
           for item in source.iterdir():
               if item.name == ".github":
                   continue
+
               dest = root / item.name
+
               if item.is_dir():
                   shutil.copytree(item, dest)
               else:
                   shutil.copy2(item, dest)
 
-          print("ARZON loyihasi yangilandi!")
+          print("ARZON loyihasi muvaffaqiyatli yangilandi!")
           PY
 
       - name: Commit changes
