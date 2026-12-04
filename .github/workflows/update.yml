@@ -1,23 +1,8 @@
-# ARZON — ilovani YANGILASH (APK qayta yuklamasdan).
-#
-# Bu "havo orqali yangilanish" (OTA). Kod o'zgarganda ilovaning ichidagi
-# ekranlar/tugmalar/dizayn yangilanadi — foydalanuvchi hech narsa qilmaydi,
-# ilovani ochsa yangi versiya o'zi tushadi.
-#
-# QACHON ISHLAYDI: `mobile/` papkasidagi kod o'zgarib push qilinganda —
-# AVTOMATIK. Qo'lda ham ishga tushirsa bo'ladi (Run workflow).
-#
-# QACHON YETMAYDI: yangi native kutubxona qo'shilsa (masalan kamera).
-# Unda yangi APK kerak — "ARZON Android APK" workflow'ini ishlating.
-
 name: ARZON ilovani yangilash (OTA)
 
 on:
   push:
     branches: ["**"]
-    paths:
-      - "mobile/**"
-      - ".github/workflows/update.yml"
   workflow_dispatch:
 
 concurrency:
@@ -27,6 +12,7 @@ concurrency:
 jobs:
   publish-update:
     runs-on: ubuntu-latest
+
     steps:
       - name: Kodni olish
         uses: actions/checkout@v4
@@ -34,60 +20,56 @@ jobs:
       - name: Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
-      - name: EAS'ni sozlash
-        uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-
-      - name: Token bormi?
+      - name: Expo tokenni tekshirish
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          if [ -z "${{ secrets.EXPO_TOKEN }}" ]; then
-            echo "❌ EXPO_TOKEN yo'q — Settings > Secrets > Actions'ga qo'shing."
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "EXPO_TOKEN topilmadi!"
             exit 1
           fi
 
-      - name: Kutubxonalar
-        working-directory: mobile
-        run: npm ci || npm install
+      - name: EAS CLI o'rnatish
+        run: npm install --global eas-cli
 
-      # Loyihani va yangilanish manzilini sozlaydi (agar hali sozlanmagan bo'lsa).
-      - name: Sozlash
+      - name: Kutubxonalarni o'rnatish
         working-directory: mobile
         run: |
-          eas init --force --non-interactive
-          eas update:configure --non-interactive
+          if [ -f package-lock.json ]; then
+            npm ci || npm install
+          else
+            npm install
+          fi
 
-      # DIQQAT: commit xabari shell buyrug'iga TO'G'RIDAN-TO'G'RI qo'yilmaydi.
-      # Avval ${{ ... }} bilan qo'yilgandi va xabar ichidagi qo'shtirnoq (")
-      # buyruqni buzib yuborardi ("Unexpected argument"). Endi u muhit
-      # o'zgaruvchisi orqali beriladi — shell uni MA'LUMOT deb qabul qiladi.
-      - name: Yangilanishni chiqarish
+      - name: EAS loyihasini tekshirish
         working-directory: mobile
         env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: eas project:info
+
+      - name: OTA yangilanishni chiqarish
+        working-directory: mobile
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
-          set -o pipefail
-          # Faqat birinchi qator va cheklangan uzunlik (eas --message qisqa bo'lsin).
+          set -eo pipefail
+
           XABAR=$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-160)
-          [ -z "$XABAR" ] && XABAR="qo'lda yangilash"
-          eas update --branch preview --non-interactive --message "$XABAR" 2>&1 | tee ota.log
-          echo "OTA_URL=$(grep -oE 'https://expo\.dev/[^ ]*updates?/[a-z0-9-]+' ota.log | head -1)" >> "$GITHUB_ENV"
+          if [ -z "$XABAR" ]; then
+            XABAR="ARZON yangi yangilanish"
+          fi
+
+          eas update \
+            --branch preview \
+            --message "$XABAR" \
+            --non-interactive
 
       - name: Natija
         if: always()
         run: |
-          {
-            echo "## 📲 ARZON — ilova yangilandi"
-            echo ""
-            echo "Foydalanuvchilar ilovani **yopib-ochsa** yangi versiya o'zi tushadi."
-            echo "APK'ni qayta yuklash **shart emas**."
-            # `[ -n ... ] && ...` bo'sh bo'lsa 1 qaytaradi va `bash -e` da qadam
-            # yiqiladi — shuning uchun to'liq if bilan yozamiz.
-            if [ -n "$OTA_URL" ]; then
-              echo ""
-              echo "Tafsilot: $OTA_URL"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "## ARZON OTA natijasi" >> "$GITHUB_STEP_SUMMARY"
+          echo "GitHub Actions jarayoni yakunlandi." >> "$GITHUB_STEP_SUMMARY"
+          
