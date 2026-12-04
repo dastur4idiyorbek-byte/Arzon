@@ -5,10 +5,13 @@
  *   Asosiy kartochka: chapda profil rasmi (bosilsa almashtiriladi), o'ngda ism-familiya va
  *   ARZON ID (nusxa olish). Sotuvchi bo'lsa — obuna (Lite/Pro) va KUNLIK teskari sanoq.
  *   Uning ostida — ingichka «Buyurtmalarim» kartochkasi (faol buyurtmalar va oxirgi holat).
- * Backend: GET/PATCH /api/auth/me, GET /api/orders.
+ *   Sotuvchi bo'lish: ariza tasdiqlangach «Sotuvchi bo'lish» o'rnida «Magazin boshqaruvi»
+ *   («Oshxona boshqaruvi») paydo bo'ladi va bir marta «Xush kelibsiz, sotuvchi!» oynasi chiqadi.
+ * Backend: GET/PATCH /api/auth/me, GET /api/orders, GET /api/super-admin/seller-requests/mine.
  */
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Image, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Image, ActivityIndicator, Modal } from "react-native";
+import * as SecureStore from "expo-secure-store";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
@@ -24,6 +27,9 @@ import { HOLAT, TUGAGAN } from "./OrdersScreen";
 
 type Ikon = keyof typeof Ionicons.glyphMap;
 type OrderLite = { id: number; holat: string };
+type ArizaLite = { id: number; holat: string; sorov_turi: string; dokon_nomi: string };
+/** Har bir do'kon uchun «Xush kelibsiz» faqat bir marta ko'rsatiladi. */
+const xushKalit = (storeId: number) => `arzon_xush_kelibsiz_${storeId}`;
 const KUN_MS = 24 * 60 * 60 * 1000;
 
 /** Necha kun qoldi (soat ko'rsatilmaydi): bugun tugasa ham 1 kun deb hisoblanadi; o'tgan bo'lsa 0. */
@@ -77,20 +83,87 @@ function IngichkaKarta({ icon, rang, label, izoh, onPress }: { icon: Ikon; rang:
   );
 }
 
+/** Ariza tasdiqlangandan keyin bir marta: foydalanuvchi endi sotuvchi ekanini bildiradi. */
+function XushKelibsiz({ obuna, onOch, onYop }: { obuna: Obuna | null; onOch: () => void; onYop: () => void }) {
+  const kafe = obuna?.turi === "kafe";
+  const qadamlar: [Ikon, string][] = [
+    ["storefront-outline", kafe ? "Oshxona profilini to'ldiring" : "Do'kon profilini to'ldiring"],
+    ["cube-outline", kafe ? "Birinchi taomlaringizni qo'shing" : "Birinchi tovarlaringizni qo'shing"],
+    ["card-outline", "To'lov usullaringizni kiriting"],
+  ];
+  return (
+    <Modal visible={!!obuna} transparent animationType="fade" onRequestClose={onYop}>
+      <View style={s.modalFon}>
+        <View style={s.modal}>
+          <View style={s.modalBelgi}><Text style={{ fontSize: 38 }}>🎉</Text></View>
+          <Text style={s.modalSarlavha}>Xush kelibsiz, sotuvchi!</Text>
+          <Text style={s.modalMatn}>
+            «{obuna?.dokon_nomi}» tasdiqlandi. Endi profilingizda «Sotuvchi bo'lish» o'rnida
+            {" "}«{kafe ? "Oshxona" : "Magazin"} boshqaruvi» bo'limi bor.
+          </Text>
+          <View style={s.modalQadamlar}>
+            {qadamlar.map(([ic, t], i) => (
+              <View key={t} style={s.modalQadam}>
+                <View style={s.modalRaqam}><Text style={s.modalRaqamText}>{i + 1}</Text></View>
+                <Ionicons name={ic} size={16} color={colors.store} />
+                <Text style={s.modalQadamText}>{t}</Text>
+              </View>
+            ))}
+          </View>
+          <PrimaryButton label={`${kafe ? "Oshxona" : "Magazin"} boshqaruviga o'tish`} tone="store" onPress={onOch} />
+          <TouchableOpacity onPress={onYop} style={s.modalKeyin} hitSlop={6}>
+            <Text style={s.modalKeyinText}>Keyinroq</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 export default function ProfileScreen({ navigation }: any) {
   const { user, roles, refresh } = useAuth();
   const [orders, setOrders] = useState<OrderLite[] | null>(null);
   const [rasmBusy, setRasmBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [hozir, setHozir] = useState(Date.now());
+  const [ariza, setAriza] = useState<ArizaLite | null>(null);
+  const [xush, setXush] = useState<Obuna | null>(null);
+  const obunaSoni = user?.obunalar?.length || 0;
 
   // Ekranga qaytilganda: buyurtmalar va kunlik sanoq yangilanadi.
   useFocusEffect(useCallback(() => {
     if (!user) return;
     setHozir(Date.now());
     api<OrderLite[]>("/api/orders").then((r) => setOrders(r.ok && Array.isArray(r.data) ? r.data : []));
+    api<ArizaLite[]>("/api/super-admin/seller-requests/mine").then((r) => {
+      const oxirgi = r.ok && Array.isArray(r.data) ? r.data[0] || null : null;
+      setAriza(oxirgi);
+      // Ariza endigina tasdiqlangan, lekin profil hali eski — bir marta yangilaymiz.
+      if (oxirgi?.holat === "tasdiqlandi" && obunaSoni === 0) refresh();
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]));
+  }, [user?.id, obunaSoni]));
+
+  // Yangi tasdiqlangan do'kon uchun «Xush kelibsiz» (har do'konga bir marta).
+  useEffect(() => {
+    const list = user?.obunalar || [];
+    let bekor = false;
+    (async () => {
+      for (const ob of list) {
+        let korilgan: string | null = "1";
+        try { korilgan = await SecureStore.getItemAsync(xushKalit(ob.store_id)); } catch { /* saqlab bo'lmasa ko'rsatmaymiz */ }
+        if (!korilgan) { if (!bekor) setXush(ob); return; }
+      }
+    })();
+    return () => { bekor = true; };
+  }, [user?.obunalar]);
+
+  async function xushYop(och: boolean) {
+    const ob = xush;
+    setXush(null);
+    if (ob) { try { await SecureStore.setItemAsync(xushKalit(ob.store_id), "1"); } catch { /* ignore */ } }
+    if (och) navigation.navigate("AdminHome");
+  }
   // Ekran ochiq tursa ham kun almashganda sanoq kamaysin.
   useEffect(() => {
     const t = setInterval(() => setHozir(Date.now()), 60 * 60 * 1000);
@@ -157,6 +230,20 @@ export default function ProfileScreen({ navigation }: any) {
     : "Hali buyurtma yo'q";
   const o = (n: string) => () => navigation.navigate(n);
 
+  // Sotuvchi bo'lgan foydalanuvchi uchun «Sotuvchi bo'lish» o'rniga «Magazin boshqaruvi».
+  const sotuvchi = obunalar.length > 0 || roles.includes("admin");
+  const asosiy = obunalar[0];
+  const kafe = !!asosiy && obunalar.every((x) => x.turi === "kafe");
+  const boshqaruvNomi = kafe ? "Oshxona boshqaruvi" : "Magazin boshqaruvi";
+  const asosiyKun = asosiy ? qolganKun(asosiy.tugash, hozir) : null;
+  const boshqaruvIzoh = !asosiy ? "Do'kon, tovarlar, buyurtmalar"
+    : obunalar.length > 1 ? `${obunalar.length} ta do'kon · tovarlar, buyurtmalar`
+    : asosiyKun === 0 || asosiy.holat !== "faol" ? `${asosiy.dokon_nomi} · obunani yangilang`
+    : `${asosiy.dokon_nomi} · tovarlar, buyurtmalar`;
+  const sotuvchiIzoh = ariza?.holat === "kutilmoqda" ? "⏳ Arizangiz ko'rib chiqilmoqda"
+    : ariza?.holat === "rad_etildi" ? "❌ Oxirgi ariza rad etildi — qayta yuboring"
+    : user.telegram_id ? "Lite yoki Pro obuna bilan do'kon oching" : "Avval Telegramni ulang";
+
   return (
     <View style={s.container}>
       {tepa}
@@ -190,16 +277,21 @@ export default function ProfileScreen({ navigation }: any) {
         {/* Buyurtmalar — ingichka kartochka */}
         <IngichkaKarta icon="cube-outline" rang={colors.brand} label="Buyurtmalarim" izoh={buyurtmaIzoh} onPress={o("Buyurtmalar")} />
 
+        {/* Sotuvchi: ariza tasdiqlangach shu joy «Magazin boshqaruvi»ga aylanadi */}
+        {sotuvchi ? (
+          <IngichkaKarta icon={kafe ? "restaurant-outline" : "storefront"} rang={colors.store} label={boshqaruvNomi}
+            izoh={boshqaruvIzoh} onPress={o("AdminHome")} />
+        ) : (
+          <IngichkaKarta icon="storefront-outline" rang={colors.store} label="Sotuvchi bo'lish" izoh={sotuvchiIzoh} onPress={o("BecomeSeller")} />
+        )}
+
         {/* Rol panellari */}
-        {roles.includes("admin") && <IngichkaKarta icon="construct-outline" rang={colors.store} label="Do'kon paneli" onPress={o("AdminHome")} />}
         {roles.includes("kuryer") && <IngichkaKarta icon="bicycle-outline" rang={colors.info} label="Kuryer paneli" onPress={o("KuryerHome")} />}
         {roles.includes("super_admin") && <IngichkaKarta icon="shield-checkmark-outline" rang={colors.sale} label="Super-admin paneli" onPress={o("SuperAdminHome")} />}
 
-        {/* Sotuvchi bo'lish — joyi keyin kelishiladi */}
-        <IngichkaKarta icon="storefront-outline" rang={colors.store} label="Sotuvchi bo'lish"
-          izoh={user.telegram_id ? "Lite yoki Pro obuna bilan do'kon oching" : "Avval Telegramni ulang"} onPress={o("BecomeSeller")} />
       </ScrollView>
       <Toast text={toast} />
+      <XushKelibsiz obuna={xush} onOch={() => xushYop(true)} onYop={() => xushYop(false)} />
     </View>
   );
 }
@@ -243,4 +335,17 @@ const s = StyleSheet.create({
   ingIkon: { width: 36, height: 36, borderRadius: 11, alignItems: "center", justifyContent: "center" },
   ingText: { color: colors.text, fontWeight: "800", fontSize: font.body },
   ingIzoh: { color: colors.textMuted, fontSize: font.small, marginTop: 1 },
+
+  modalFon: { flex: 1, backgroundColor: "rgba(15,23,42,0.55)", alignItems: "center", justifyContent: "center", padding: spacing.xl },
+  modal: { alignSelf: "stretch", backgroundColor: colors.bg, borderRadius: 28, padding: spacing.xl, alignItems: "stretch", ...shadow.sm },
+  modalBelgi: { width: 76, height: 76, borderRadius: 38, backgroundColor: colors.storeSoft, alignItems: "center", justifyContent: "center", alignSelf: "center" },
+  modalSarlavha: { fontSize: font.h1, fontWeight: "900", color: colors.text, textAlign: "center", marginTop: spacing.md, letterSpacing: tracking.h1 },
+  modalMatn: { color: colors.textMuted, fontSize: font.small, textAlign: "center", lineHeight: 19, marginTop: 6 },
+  modalQadamlar: { backgroundColor: colors.bgSoft, borderRadius: 18, padding: spacing.md, gap: 10, marginVertical: spacing.lg },
+  modalQadam: { flexDirection: "row", alignItems: "center", gap: 8 },
+  modalRaqam: { width: 20, height: 20, borderRadius: 10, backgroundColor: colors.store, alignItems: "center", justifyContent: "center" },
+  modalRaqamText: { color: "#fff", fontSize: 11, fontWeight: "900" },
+  modalQadamText: { flex: 1, color: colors.text, fontWeight: "700", fontSize: font.small },
+  modalKeyin: { alignSelf: "center", paddingVertical: 12, marginTop: 4 },
+  modalKeyinText: { color: colors.textMuted, fontWeight: "800" },
 });

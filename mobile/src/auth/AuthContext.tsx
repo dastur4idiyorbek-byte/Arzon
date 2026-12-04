@@ -12,6 +12,8 @@ const TOKEN_KEY = "arzon_token";
 export type Obuna = {
   store_id: number;
   dokon_nomi: string;
+  /** "magazin" yoki "kafe" — profilda «Magazin/Oshxona boshqaruvi» deb yozish uchun. */
+  turi?: string;
   tarif_turi: "lite" | "pro" | "kafe" | string;
   holat: string;
   /** ISO sana; null — muddatsiz. */

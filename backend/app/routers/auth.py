@@ -29,7 +29,7 @@ def _obunalar(db: Session, user: User) -> list[dict]:
         if user.id not in (s.admin_ids or []):
             continue
         tugash = s.obuna_muddati_tugashi or s.arenda_muddati_tugashi
-        result.append({"store_id": s.id, "dokon_nomi": s.nomi, "tarif_turi": s.tarif_turi, "holat": s.holat,
+        result.append({"store_id": s.id, "dokon_nomi": s.nomi, "turi": s.turi, "tarif_turi": s.tarif_turi, "holat": s.holat,
                        "tugash": _as_aware(tugash).isoformat() if tugash else None})
     return result
 

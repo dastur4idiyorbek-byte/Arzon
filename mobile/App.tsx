@@ -163,7 +163,7 @@ function RootNav() {
       <Root.Screen name="EditProfile" component={EditProfileScreen} options={{ title: "Profilni tahrirlash" }} />
       <Root.Screen name="About" component={AboutScreen} options={{ title: "Ilova haqida" }} />
       {/* Do'kon paneli */}
-      <Root.Screen name="AdminHome" component={AdminHomeScreen} options={{ title: "🛠 Do'kon paneli" }} />
+      <Root.Screen name="AdminHome" component={AdminHomeScreen} options={{ title: "Magazin boshqaruvi" }} />
       <Root.Screen name="AdminProfile" component={AdminProfileScreen} options={{ title: "Do'kon profili" }} />
       <Root.Screen name="AdminPayments" component={AdminPaymentsScreen} options={{ title: "To'lov usullarim" }} />
       <Root.Screen name="AdminDelivery" component={AdminDeliveryScreen} options={{ title: "Yetkazish sozlamasi" }} />

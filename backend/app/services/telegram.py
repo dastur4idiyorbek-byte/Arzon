@@ -33,6 +33,13 @@ def _api(method: str, payload: dict) -> bool:
         return False
 
 
+def notify_user(telegram_id: int | None, text: str) -> bool:
+    """Foydalanuvchiga bot orqali xabar (masalan sotuvchi arizasi tasdiqlanganda). Token bo'lmasa jim o'tadi."""
+    if not telegram_id:
+        return False
+    return _api("sendMessage", {"chat_id": telegram_id, "text": text})
+
+
 def ensure_webhook() -> bool:
     """Registers the webhook on startup when the environment is fully configured."""
     if not (settings.telegram_bot_token and settings.public_base_url and settings.telegram_webhook_secret):

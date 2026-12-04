@@ -247,7 +247,15 @@ def my_stores(admin_id: int = Depends(require_admin), db: Session = Depends(get_
     admin = db.get(User, admin_id)
     stores = db.scalars(select(Store)).all() if is_super_admin(admin) else [
         s for s in db.scalars(select(Store)).all() if s.id in get_admin_store_ids(admin_id, db)]
+    ids = [s.id for s in stores]
+    mahsulot_soni = dict(db.execute(select(Product.store_id, func.count(Product.id))
+                                    .where(Product.store_id.in_(ids)).group_by(Product.store_id)).all()) if ids else {}
+    yangi_soni = dict(db.execute(select(Order.store_id, func.count(Order.id))
+                                 .where(Order.store_id.in_(ids), Order.holat == "yangi")
+                                 .group_by(Order.store_id)).all()) if ids else {}
     return [{"id": s.id, "nomi": s.nomi, "turi": s.turi, "tarif_turi": s.tarif_turi, "holat": s.holat,
+             "logo": s.logo, "logotip": s.logotip, "manzil": s.manzil, "ish_vaqti": s.ish_vaqti,
+             "mahsulot_soni": mahsulot_soni.get(s.id, 0), "yangi_buyurtmalar": yangi_soni.get(s.id, 0),
              "ochiq": s.ochiq, "yetkazish_rejimi": s.yetkazish_rejimi, "mahsulot_limiti": s.mahsulot_limiti,
              "tolov_usullari": s.tolov_usullari or [],
              "obuna_tugashi": (s.arenda_muddati_tugashi or s.obuna_muddati_tugashi).isoformat()

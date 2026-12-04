@@ -330,8 +330,8 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
           <View style={s.okDoira}><Ionicons name="checkmark" size={40} color="#fff" /></View>
           <Text style={[s.katta, { textAlign: "center", marginTop: spacing.lg }]}>Arizangiz yuborildi</Text>
           <Text style={[s.izoh, { textAlign: "center", lineHeight: 20 }]}>
-            Tasdiqlashni kuting. Super-admin pasport va to'lov chekini tekshiradi. Tasdiqlansa, sizga xabar keladi
-            va {turi === "lite" ? "tovar qo'shishingiz" : `${kafe ? "oshxonangiz" : "magazinigiz"} ochilishi`} mumkin bo'ladi.
+            Tasdiqlashni kuting. Super-admin pasport va to'lov chekini tekshiradi. Tasdiqlansa, Telegram'ga xabar keladi
+            va profilingizda «Sotuvchi bo'lish» o'rnida «{kafe ? "Oshxona" : "Magazin"} boshqaruvi» bo'limi paydo bo'ladi.
           </Text>
           <View style={{ height: spacing.xl, alignSelf: "stretch" }} />
           <View style={{ alignSelf: "stretch" }}>

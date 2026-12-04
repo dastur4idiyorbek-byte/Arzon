@@ -195,3 +195,22 @@ def test_customer_cannot_cancel_or_reject_orders(client):
         "items": [{"product_id": pid, "soni": 1}], "yetkazish_turi": "kuryer", "manzil": "x"}
     ).json()["buyurtmalar"][0]["id"]
     assert client.post(f"/api/orders/{oid}/mijoz-rad-etdi", headers=headers).status_code in (404, 405)
+
+
+def test_decision_sends_telegram_welcome_and_panel_counts(client, monkeypatch):
+    from backend.app.routers import super_admin as sa
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    sent = []
+    monkeypatch.setattr(sa, "tg_notify", lambda tid, text: sent.append((tid, text)) or True)
+    boss, _ = _tg_user(777, "Boss")
+    seller, _ = _tg_user(306)
+    rid = _seller_request(client, seller, dokon_nomi="Yulduz").json()["id"]
+    client.post(f"/api/super-admin/seller-requests/{rid}/decision", headers=boss, json={"holat": "tasdiqlandi"})
+    assert sent and sent[-1][0] == 306 and "Xush kelibsiz" in sent[-1][1] and "Magazin boshqaruvi" in sent[-1][1]
+    stores = client.get("/api/admin/stores", headers=seller).json()
+    assert stores[0]["mahsulot_soni"] == 0 and stores[0]["yangi_buyurtmalar"] == 0
+
+    other, _ = _tg_user(307)
+    rid2 = _seller_request(client, other, dokon_nomi="Rad").json()["id"]
+    client.post(f"/api/super-admin/seller-requests/{rid2}/decision", headers=boss, json={"holat": "rad_etildi"})
+    assert sent[-1][0] == 307 and "rad etildi" in sent[-1][1]

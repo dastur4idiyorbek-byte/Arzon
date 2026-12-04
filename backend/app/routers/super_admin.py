@@ -11,6 +11,7 @@ from ..models import (SotuvchiSorovi, ObunaTarif, Store, User, PlatformaTolovUsu
                       YetkazishHudud, PlatformaSozlama, Order, Product, Media, Shikoyat, _as_aware, _now)
 from ..security import get_current_user, require_super_admin
 from ..services.push import push_user, send_push
+from ..services.telegram import notify_user as tg_notify
 from .complaints import complaint_out
 
 router = APIRouter(prefix="/api/super-admin", tags=["super-admin"])
@@ -201,13 +202,20 @@ def seller_decision(
 
         user = db.get(User, request.user_id)
         if user:
-            push_user(
-                db,
-                user,
-                "Do'kon tasdiqlandi",
-                f"{store.nomi} do'koningiz tasdiqlandi.",
-                {"type": "store", "store_id": store.id},
-            )
+            yangilash = request.sorov_turi == "yangilash"
+            boshqaruv = "Oshxona boshqaruvi" if store.turi == "kafe" else "Magazin boshqaruvi"
+            sarlavha = "Obuna uzaytirildi" if yangilash else "Xush kelibsiz, sotuvchi!"
+            matn = (f"{store.nomi}: obuna yana 30 kunga uzaytirildi." if yangilash
+                    else f"«{store.nomi}» tasdiqlandi. Profil → {boshqaruv} bo'limidan tovarlaringizni qo'shing.")
+            push_user(db, user, sarlavha, matn, {"type": "store", "store_id": store.id})
+            tg_notify(user.telegram_id, f"🎉 {sarlavha}\n\n{matn}")
+    else:
+        user = db.get(User, request.user_id)
+        if user:
+            matn = (f"«{request.dokon_nomi}» bo'yicha arizangiz rad etildi. Ma'lumotlarni tekshirib, "
+                    "qayta yuboring yoki qo'llab-quvvatlash bilan bog'laning.")
+            push_user(db, user, "Ariza rad etildi", matn, {"type": "seller_request", "id": request.id})
+            tg_notify(user.telegram_id, f"❌ Ariza rad etildi\n\n{matn}")
 
     db.commit()
     return {"id": request.id, "holat": request.holat}
