@@ -69,7 +69,7 @@ function CatalogStack() {
   return (
     <Stack.Navigator screenOptions={stackScreenOptions}>
       <Stack.Screen name="Katalog" component={CatalogScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="Store" component={StoreScreen} options={{ title: "Do'kon" }} />
+      <Stack.Screen name="Store" component={StoreScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Product" component={ProductScreen} options={{ headerShown: false }} />
     </Stack.Navigator>
   );
@@ -79,7 +79,7 @@ function MealsStack() {
   return (
     <Stack.Navigator screenOptions={stackScreenOptions}>
       <Stack.Screen name="Taomlar" component={MealsScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="Store" component={StoreScreen} options={{ title: "Kafe" }} />
+      <Stack.Screen name="Store" component={StoreScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Product" component={ProductScreen} options={{ headerShown: false }} />
     </Stack.Navigator>
   );

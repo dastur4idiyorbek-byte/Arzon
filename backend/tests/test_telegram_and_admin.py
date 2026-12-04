@@ -168,3 +168,19 @@ def test_broadcast_and_admin_assignment(client, monkeypatch):
     assert client.post("/api/super-admin/broadcast", headers=boss, json={"title": "t", "body": "b"}).json() == {"yuboriladi": 0}
     assert client.post(f"/api/super-admin/stores/{sid}/admins/{uid}", headers=boss).json()["admin_ids"] == [uid]
     assert client.delete(f"/api/super-admin/stores/{sid}/admins/{uid}", headers=boss).json()["admin_ids"] == []
+
+
+def test_store_logotip_is_saved_and_listed(client):
+    seller, seller_id = _tg_user(10)
+    stranger, _ = _tg_user(2)
+    sid, _ = _store(admin_ids=[seller_id], logo="/media/rasm.jpg")
+    lite_sid, _ = _store(tarif_turi="lite")
+    body = {"logotip": "/media/logotip.png"}
+    assert client.patch(f"/api/admin/stores/{sid}", headers=stranger, json=body).status_code == 403
+    assert client.patch(f"/api/admin/stores/{sid}", headers=seller, json=body).status_code == 200
+
+    detail = client.get(f"/api/stores/{sid}").json()
+    assert (detail["logo"], detail["logotip"]) == ("/media/rasm.jpg", "/media/logotip.png")
+    listed = {s["id"]: s for s in client.get("/api/stores").json()}
+    assert listed[sid]["logotip"] == "/media/logotip.png"
+    assert lite_sid not in listed  # katalog tepasida faqat Pro magazinlar

@@ -31,7 +31,7 @@ export default function AdminProfileScreen({ route, navigation }: any) {
     if (!d) return;
     setBusy(true);
     const body: any = {
-      nomi: d.nomi, boshqaruvchi_ismi: d.boshqaruvchi_ismi, logo: d.logo, manzil: d.manzil, tel: d.tel, ish_vaqti: d.ish_vaqti,
+      nomi: d.nomi, boshqaruvchi_ismi: d.boshqaruvchi_ismi, logo: d.logo, logotip: d.logotip ?? null, manzil: d.manzil, tel: d.tel, ish_vaqti: d.ish_vaqti,
       lokatsiya_lat: gps.lat, lokatsiya_lng: gps.lng,
     };
     if (kafe) { body.ochiq = d.ochiq !== false; body.tayyorlanish_vaqti = d.tayyorlanish_vaqti ?? null; }
@@ -51,7 +51,11 @@ export default function AdminProfileScreen({ route, navigation }: any) {
   return (
     <Screen style={{ backgroundColor: colors.bgSoft }}>
       <Card>
-        <ImageField label="Do'kon rasmi (1:1)" value={d.logo} onChange={(u) => set({ logo: u })} kvadrat size={130} />
+        <View style={s.rasmlar}>
+          <ImageField label="Do'kon rasmi (1:1)" value={d.logo} onChange={(u) => set({ logo: u })} kvadrat size={130} />
+          <ImageField label="Logotip (dumaloq)" value={d.logotip} onChange={(u) => set({ logotip: u })} dumaloq size={96} />
+        </View>
+        <Text style={s.izoh}>Rasm va logotip katalogda va magazin sahifangizda ko'rinadi.</Text>
         <Input label="Nomi" value={d.nomi} onChangeText={(t) => set({ nomi: t })} />
         <Input label="Boshqaruvchi ismi" value={d.boshqaruvchi_ismi || ""} onChangeText={(t) => set({ boshqaruvchi_ismi: t })} />
         <Input label="Manzil" value={d.manzil || ""} onChangeText={(t) => set({ manzil: t })} />
@@ -81,4 +85,6 @@ const s = StyleSheet.create({
   gpsText: { color: colors.info, fontWeight: "800" },
   switchRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
   label: { fontSize: font.body, fontWeight: "800", color: colors.text },
+  rasmlar: { flexDirection: "row", alignItems: "flex-start", gap: 20 },
+  izoh: { fontSize: font.small, color: colors.textMuted, marginTop: -4, marginBottom: 12 },
 });

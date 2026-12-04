@@ -86,7 +86,10 @@ class Store(Base):
     nomi: Mapped[str] = mapped_column(String(255))
     turi: Mapped[str] = mapped_column(String(10), default="magazin")
     tarif_turi: Mapped[str] = mapped_column(String(10), default="lite")
+    # `logo` — tarixiy nom: aslida do'konning 1:1 RASMI (ariza va profil shunday to'ldiradi).
     logo: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # Dumaloq LOGOTIP — magazin sahifasida rasm burchagida chiqadi.
+    logotip: Mapped[str | None] = mapped_column(String(512), nullable=True)
     boshqaruvchi_ismi: Mapped[str | None] = mapped_column(String(255), nullable=True)
     manzil: Mapped[str | None] = mapped_column(String(512), nullable=True)
     tel: Mapped[str | None] = mapped_column(String(32), nullable=True)

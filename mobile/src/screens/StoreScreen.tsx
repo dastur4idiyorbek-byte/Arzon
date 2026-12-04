@@ -1,25 +1,63 @@
 /**
- * Magazin / kafe sahifasi: chapda 1:1 rasm, o'ngda nom, boshqaruvchi, manzil (+xarita), telefon (+tel:),
- * ish vaqti; kafe bo'lsa Ochiq/Yopiq va tayyorlanish vaqti. Pastda faqat shu do'kon mahsulotlari.
+ * Magazin / kafe sahifasi.
+ *   Tepada — ma'lumot kartochkasi: chapda do'kon rasmi (burchagida dumaloq logotip),
+ *   o'ngda nom, egasi, ish vaqti, manzil (bosilsa xarita), telefon (bosilsa qo'ng'iroq).
+ *   Kafe bo'lsa — Ochiq/Yopiq va tayyorlanish vaqti.
+ *   Pastda — faqat shu do'kon tovarlari; sahifa surilgan sari chiqib kelaveradi.
  * Backend: GET /api/stores/{id}, GET /api/stores (koordinatalar), GET /api/products.
  */
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { View, Text, StyleSheet, Image, TouchableOpacity } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api";
-import { colors, radius, spacing, font, border } from "../theme";
+import { colors, radius, spacing, font, tracking, border, shadow } from "../theme";
 import { SkeletonCatalog } from "../ui/Skeleton";
-import { Product, StoreDetail, StoreLite, toliqUrl } from "../types";
+import { Product, StoreDetail, StoreLite } from "../types";
 import { useCart } from "../cart/CartContext";
 import { ProductGrid, Toast } from "../ui/ProductGrid";
-import { Badge } from "../ui/Form";
+import { DokonLogotip, DokonRasmi } from "../ui/StoreLogo";
 import { googleMapsUrl, openUrl, callPhone } from "../maps";
+
+const HAMMASI = "__hammasi__";
+
+type Ikon = React.ComponentProps<typeof Ionicons>["name"];
+
+/** O'ng ustundagi bitta ma'lumot qatori: kichik ikonka + matn (bosiladigan bo'lishi mumkin). */
+function Qator({ icon, children, onPress, link }: {
+  icon: Ikon; children: React.ReactNode; onPress?: () => void; link?: string;
+}) {
+  const ichi = (
+    <View style={s.qator}>
+      <View style={s.qatorIkon}><Ionicons name={icon} size={13} color={colors.textMuted} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.qatorText}>{children}</Text>
+        {!!link && <Text style={s.link}>{link}</Text>}
+      </View>
+    </View>
+  );
+  return onPress ? <TouchableOpacity onPress={onPress} activeOpacity={0.6}>{ichi}</TouchableOpacity> : ichi;
+}
+
+function Yorliq({ text, tone, icon }: { text: string; tone: "ok" | "bad" | "warn" | "pro"; icon?: Ikon }) {
+  const rang = { ok: [colors.storeSoft, colors.store], bad: [colors.saleSoft, colors.sale],
+    warn: [colors.goldSoft, colors.warn], pro: [colors.storeSoft, colors.store] }[tone];
+  return (
+    <View style={[s.yorliq, { backgroundColor: rang[0] }]}>
+      {icon && <Ionicons name={icon} size={11} color={rang[1]} />}
+      <Text style={[s.yorliqText, { color: rang[1] }]}>{text}</Text>
+    </View>
+  );
+}
 
 export default function StoreScreen({ route, navigation }: any) {
   const storeId: number = route.params?.storeId;
-  const { add } = useCart();
+  const { add, count } = useCart();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [store, setStore] = useState<(StoreDetail & Partial<StoreLite>) | null>(null);
   const [items, setItems] = useState<Product[]>([]);
+  const [kat, setKat] = useState(HAMMASI);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -36,6 +74,10 @@ export default function StoreScreen({ route, navigation }: any) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
+  const kategoriyalar = useMemo(
+    () => Array.from(new Set(items.map((p) => p.kategoriya).filter(Boolean) as string[])), [items]);
+  const korinadi = kat === HAMMASI ? items : items.filter((p) => p.kategoriya === kat);
+
   function qoshildi(p: Product) {
     add(p, null, null);
     setToast(`${p.nomi} — savatga qo'shildi`);
@@ -43,46 +85,88 @@ export default function StoreScreen({ route, navigation }: any) {
     timer.current = setTimeout(() => setToast(null), 1800);
   }
 
-  if (loading) return <View style={s.container}><SkeletonCatalog /></View>;
-  if (!store) return <View style={s.container}><Text style={s.bosh}>Do'kon topilmadi.</Text></View>;
+  const kafe = store?.turi === "kafe";
+  const topBar = (
+    <View style={[s.topBar, { paddingTop: insets.top + spacing.sm }]}>
+      <TouchableOpacity style={s.doiraBtn} onPress={() => navigation.goBack()} hitSlop={6}>
+        <Ionicons name="chevron-back" size={22} color={colors.text} />
+      </TouchableOpacity>
+      <Text style={s.topTitle} numberOfLines={1}>{kafe ? "Kafe" : "Magazin"}</Text>
+      <TouchableOpacity style={s.doiraBtn} onPress={() => navigation.navigate("Savat")} hitSlop={6}>
+        <Ionicons name="bag-outline" size={20} color={colors.brand} />
+        {count > 0 && <View style={s.badge}><Text style={s.badgeText}>{count}</Text></View>}
+      </TouchableOpacity>
+    </View>
+  );
 
-  const kafe = store.turi === "kafe";
+  if (loading) return <View style={s.container}>{topBar}<SkeletonCatalog /></View>;
+  if (!store) return (
+    <View style={s.container}>{topBar}
+      <View style={s.yoq}>
+        <Ionicons name="storefront-outline" size={44} color={colors.textFaint} />
+        <Text style={s.yoqText}>Do'kon topilmadi.</Text>
+      </View>
+    </View>
+  );
+
   const xarita = googleMapsUrl(store.lokatsiya_lat, store.lokatsiya_lng, store.manzil);
+  // Rasm o'lchami ekran eniga moslashadi: kichik telefonda ham o'ng ustunga joy qolsin.
+  const rasm = Math.round(Math.min(144, Math.max(104, width * 0.32)));
+  const logo = Math.round(rasm * 0.38);
 
   const header = (
-    <View style={s.head}>
-      <View style={s.img}>
-        {store.logo ? <Image source={{ uri: toliqUrl(store.logo)! }} style={s.imgIn} /> : <Text style={{ fontSize: 44 }}>{kafe ? "🍽️" : "🏪"}</Text>}
+    <View>
+      <View style={s.kartochka}>
+        <View style={s.yuqori}>
+          <View style={{ width: rasm, height: rasm }}>
+            <DokonRasmi uri={store.logo} kafe={kafe} ikonka={40} style={[s.rasm, { width: rasm, height: rasm }]} />
+            <DokonLogotip uri={store.logotip} nomi={store.nomi} size={logo} halqa={3}
+              style={[s.logo, { right: -logo / 4, bottom: -logo / 4 }]} />
+          </View>
+          <View style={s.malumot}>
+            <Text style={s.nom} numberOfLines={3}>{store.nomi}</Text>
+            <View style={s.yorliqlar}>
+              {kafe
+                ? <Yorliq text={store.ochiq === false ? "Yopiq" : "Ochiq"} tone={store.ochiq === false ? "bad" : "ok"} icon="ellipse" />
+                : store.tarif_turi === "pro" && <Yorliq text="Pro magazin" tone="pro" icon="checkmark-circle" />}
+              {store.sotish_toxtatilgan && <Yorliq text="Sotish to'xtatilgan" tone="warn" />}
+            </View>
+            {!!store.boshqaruvchi_ismi && <Qator icon="person-outline">{store.boshqaruvchi_ismi}</Qator>}
+            {!!store.ish_vaqti && <Qator icon="time-outline">{store.ish_vaqti}</Qator>}
+            {kafe && !!store.tayyorlanish_vaqti && <Qator icon="hourglass-outline">Tayyorlanish: ~{store.tayyorlanish_vaqti} daq</Qator>}
+            {!!store.manzil && (
+              <Qator icon="location-outline" onPress={xarita ? () => openUrl(xarita) : undefined}
+                link={xarita ? "Xaritada ochish" : undefined}>{store.manzil}</Qator>
+            )}
+            {!!store.tel && (
+              <Qator icon="call-outline" onPress={() => callPhone(store.tel)} link="Qo'ng'iroq qilish">{store.tel}</Qator>
+            )}
+          </View>
+        </View>
       </View>
-      <View style={s.info}>
-        <Text style={s.nom}>{store.nomi}</Text>
-        {kafe && <Badge text={store.ochiq === false ? "● Yopiq" : "● Ochiq"} tone={store.ochiq === false ? "bad" : "ok"} />}
-        {store.sotish_toxtatilgan && <Badge text="Hozircha sotish to'xtatilgan" tone="warn" />}
-        {!!store.boshqaruvchi_ismi && <Text style={s.row}>👤 {store.boshqaruvchi_ismi}</Text>}
-        {!!store.manzil && (
-          <TouchableOpacity disabled={!xarita} onPress={() => openUrl(xarita)}>
-            <Text style={s.row}>📍 {store.manzil}{xarita ? <Text style={s.link}>  Xaritada</Text> : null}</Text>
-          </TouchableOpacity>
-        )}
-        {!!store.tel && (
-          <TouchableOpacity onPress={() => callPhone(store.tel)}>
-            <Text style={s.row}>📞 <Text style={s.link}>{store.tel}</Text></Text>
-          </TouchableOpacity>
-        )}
-        {!!store.ish_vaqti && <Text style={s.row}>🕘 {store.ish_vaqti}</Text>}
-        {kafe && !!store.tayyorlanish_vaqti && <Text style={s.row}>⏱ Tayyorlanish: ~{store.tayyorlanish_vaqti} daq</Text>}
+
+      <View style={s.tovarBosh}>
+        <Text style={s.sarlavha}>{kafe ? "Menyu" : "Tovarlar"}</Text>
+        <View style={s.soniPill}><Text style={s.soniText}>{items.length}</Text></View>
       </View>
+      {kategoriyalar.length > 1 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipWrap} style={s.chipHost}>
+          {[HAMMASI, ...kategoriyalar].map((k) => (
+            <TouchableOpacity key={k} onPress={() => setKat(k)} style={[s.chip, kat === k && s.chipOn]}>
+              <Text style={[s.chipText, kat === k && s.chipTextOn]}>{k === HAMMASI ? "Hammasi" : k}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
     </View>
   );
 
   return (
     <View style={s.container}>
-      <TouchableOpacity style={s.back} onPress={() => navigation.goBack()}>
-        <Ionicons name="chevron-back" size={22} color={colors.text} /><Text style={s.backText}>Orqaga</Text>
-      </TouchableOpacity>
-      <ProductGrid data={items} kafe={kafe} kafeOchiq={{ [storeId]: store.ochiq !== false }} header={header}
+      {topBar}
+      <ProductGrid data={korinadi} kafe={kafe} kafeOchiq={{ [storeId]: store.ochiq !== false }} header={header}
         onRefresh={load} onAdd={qoshildi} onOpen={(p) => navigation.navigate("Product", { product: p, kafe })}
-        empty="Bu do'konda hozircha tovar yo'q." />
+        empty={kafe ? "Menyu hozircha bo'sh." : "Bu do'konda hozircha tovar yo'q."} />
       <Toast text={toast} />
     </View>
   );
@@ -90,14 +174,43 @@ export default function StoreScreen({ route, navigation }: any) {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bgSoft },
-  bosh: { textAlign: "center", color: colors.textMuted, marginTop: 60 },
-  back: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.md, paddingTop: 48, paddingBottom: 6, backgroundColor: colors.bg },
-  backText: { fontWeight: "700", color: colors.text },
-  head: { flexDirection: "row", gap: spacing.md, padding: spacing.lg, backgroundColor: colors.bg, marginBottom: spacing.md },
-  img: { width: 120, height: 120, borderRadius: radius.lg, backgroundColor: colors.secondaryBg, overflow: "hidden", alignItems: "center", justifyContent: "center", ...border.hair },
-  imgIn: { width: 120, height: 120 },
-  info: { flex: 1, gap: 4 },
-  nom: { fontSize: font.h2, fontWeight: "900", color: colors.text },
-  row: { fontSize: font.small, color: colors.textMuted },
-  link: { color: colors.info, fontWeight: "700" },
+  topBar: {
+    flexDirection: "row", alignItems: "center", gap: spacing.md,
+    paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, backgroundColor: colors.bgSoft,
+  },
+  doiraBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center", ...border.hair, ...shadow.xs },
+  topTitle: { flex: 1, textAlign: "center", fontSize: font.h3, fontWeight: "800", color: colors.text },
+  badge: { position: "absolute", top: -2, right: -2, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.sale, alignItems: "center", justifyContent: "center", paddingHorizontal: 4, borderWidth: 2, borderColor: colors.bg },
+  badgeText: { color: "#fff", fontSize: 9, fontWeight: "800" },
+
+  yoq: { alignItems: "center", marginTop: 80, gap: spacing.md },
+  yoqText: { color: colors.textMuted, fontWeight: "700" },
+
+  kartochka: {
+    marginHorizontal: spacing.lg, marginTop: spacing.sm, padding: spacing.lg,
+    backgroundColor: colors.bg, borderRadius: 24, ...border.hair, ...shadow.md,
+  },
+  yuqori: { flexDirection: "row", gap: spacing.lg + 2 },
+  rasm: { borderRadius: radius.xl, ...border.hair },
+  logo: { position: "absolute" },
+  malumot: { flex: 1, gap: 7 },
+  nom: { fontSize: font.h2 + 2, fontWeight: "900", color: colors.text, letterSpacing: tracking.h2, lineHeight: 24 },
+  yorliqlar: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  yorliq: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, height: 22, borderRadius: radius.pill },
+  yorliqText: { fontSize: 10.5, fontWeight: "800" },
+  qator: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  qatorIkon: { width: 22, height: 22, borderRadius: 7, backgroundColor: colors.secondaryBg, alignItems: "center", justifyContent: "center" },
+  qatorText: { fontSize: font.small + 1, color: colors.text, fontWeight: "600", lineHeight: 18, paddingTop: 2 },
+  link: { fontSize: font.tiny, color: colors.info, fontWeight: "800", marginTop: 1 },
+
+  tovarBosh: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.sm },
+  sarlavha: { fontSize: font.h2, fontWeight: "900", color: colors.text, letterSpacing: tracking.h2 },
+  soniPill: { minWidth: 28, height: 24, paddingHorizontal: 9, borderRadius: radius.pill, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
+  soniText: { color: colors.brand, fontWeight: "900", fontSize: font.small },
+  chipHost: { flexGrow: 0, flexShrink: 0 },
+  chipWrap: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md, gap: 8, alignItems: "center" },
+  chip: { height: 34, justifyContent: "center", paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.bg, ...border.hair },
+  chipOn: { backgroundColor: colors.text, borderColor: colors.text },
+  chipText: { color: colors.textMuted, fontWeight: "700", fontSize: font.small },
+  chipTextOn: { color: "#fff" },
 });

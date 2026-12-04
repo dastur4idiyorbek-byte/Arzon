@@ -34,6 +34,7 @@ class StoreProfile(BaseModel):
     nomi: str | None = None
     boshqaruvchi_ismi: str | None = None
     logo: str | None = None
+    logotip: str | None = None
     manzil: str | None = None
     tel: str | None = None
     ish_vaqti: str | None = None

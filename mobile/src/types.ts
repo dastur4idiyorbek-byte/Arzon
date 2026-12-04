@@ -72,7 +72,10 @@ export type StoreLite = {
   nomi: string;
   turi: "magazin" | "kafe" | string;
   tarif_turi: "lite" | "pro" | "kafe" | string;
+  /** Do'konning 1:1 RASMI (tarixiy nom). */
   logo?: string | null;
+  /** Dumaloq logotip. */
+  logotip?: string | null;
   ochiq?: boolean;
   manzil?: string | null;
   lokatsiya_lat?: number | null;
