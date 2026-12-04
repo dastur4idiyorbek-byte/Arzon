@@ -21,13 +21,15 @@ export function Input(props: TextInputProps & { label?: string }) {
 }
 
 /** Rasm yuklash maydoni: tanlaydi, serverga yuklaydi va `url` ni qaytaradi. */
-export function ImageField({ label, value, onChange, maxfiy = false, kvadrat = false, size = 96 }: {
+export function ImageField({ label, value, onChange, maxfiy = false, kvadrat = false, dumaloq = false, size = 96 }: {
   label: string; value?: string | null; onChange: (url: string | null) => void;
-  maxfiy?: boolean; kvadrat?: boolean; size?: number;
+  /** dumaloq — logotip uchun: kvadrat kesiladi va aylana ko'rinishda chiqadi. */
+  maxfiy?: boolean; kvadrat?: boolean; dumaloq?: boolean; size?: number;
 }) {
+  const r = dumaloq ? size / 2 : radius.md;
   const [busy, setBusy] = useState(false);
   async function tanla() {
-    const a = await pickImage(false, kvadrat);
+    const a = await pickImage(false, kvadrat || dumaloq);
     if (!a) return;
     setBusy(true);
     const url = await uploadImage(a, maxfiy);
@@ -38,9 +40,9 @@ export function ImageField({ label, value, onChange, maxfiy = false, kvadrat = f
   return (
     <View style={{ marginBottom: spacing.md }}>
       <Label>{label}</Label>
-      <TouchableOpacity onPress={tanla} style={[s.imgBox, { width: size, height: size }]} activeOpacity={0.8}>
+      <TouchableOpacity onPress={tanla} style={[s.imgBox, { width: size, height: size, borderRadius: r }]} activeOpacity={0.8}>
         {busy ? <ActivityIndicator color={colors.brand} />
-          : uri && !maxfiy ? <Image source={{ uri }} style={{ width: size, height: size, borderRadius: radius.md }} />
+          : uri && !maxfiy ? <Image source={{ uri }} style={{ width: size, height: size, borderRadius: r }} />
           : value ? <Text style={s.imgOk}>✅ Yuklandi{"\n"}(almashtirish)</Text>
           : <Text style={s.imgPlus}>＋{"\n"}Rasm</Text>}
       </TouchableOpacity>

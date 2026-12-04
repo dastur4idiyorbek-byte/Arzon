@@ -20,6 +20,10 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)  # ARZON ID
     ism: Mapped[str | None] = mapped_column(String(255), nullable=True)
     tel: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # True — raqamni Telegram o'zi tasdiqlagan (bot orqali "Raqamni ulashish"). Qo'lda o'zgartirilsa — False.
+    tel_tasdiqlangan: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Profil rasmi (/api/media dan yuklangan URL).
+    rasm_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     email: Mapped[str | None] = mapped_column(String(255), unique=True, index=True, nullable=True)
     parol_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     google_sub: Mapped[str | None] = mapped_column(String(255), unique=True, index=True, nullable=True)
@@ -52,6 +56,8 @@ class ObunaTarif(Base):
     mahsulot_limiti: Mapped[int | None] = mapped_column(Integer, nullable=True)
     oylik_narx: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
     faol: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Super-admin yozadigan qisqa tavsif: «Sotuvchi bo'lish»da tarif tanlashdan oldin ko'rsatiladi.
+    tavsif: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class SotuvchiSorovi(Base):
@@ -68,6 +74,9 @@ class SotuvchiSorovi(Base):
     manzil: Mapped[str | None] = mapped_column(String(512), nullable=True)
     ish_vaqti: Mapped[str | None] = mapped_column(String(255), nullable=True)
     dokon_rasm_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    logotip_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    boshqaruvchi_ismi: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     lokatsiya_lat: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
     lokatsiya_lng: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
     pasport_oldi_url: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -86,7 +95,10 @@ class Store(Base):
     nomi: Mapped[str] = mapped_column(String(255))
     turi: Mapped[str] = mapped_column(String(10), default="magazin")
     tarif_turi: Mapped[str] = mapped_column(String(10), default="lite")
+    # `logo` — tarixiy nom: aslida do'konning 1:1 RASMI (ariza va profil shunday to'ldiradi).
     logo: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # Dumaloq LOGOTIP — magazin sahifasida rasm burchagida chiqadi.
+    logotip: Mapped[str | None] = mapped_column(String(512), nullable=True)
     boshqaruvchi_ismi: Mapped[str | None] = mapped_column(String(255), nullable=True)
     manzil: Mapped[str | None] = mapped_column(String(512), nullable=True)
     tel: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -253,4 +265,8 @@ class TelegramLogin(Base):
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     ism: Mapped[str | None] = mapped_column(String(255), nullable=True)
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Telegram tasdiqlagan telefon raqami (kontakt ulashilganda).
+    tel: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # To'ldirilgan bo'lsa — bu kirish emas, MAVJUD hisobga Telegramni ulash so'rovi.
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     yaratilgan_vaqt: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

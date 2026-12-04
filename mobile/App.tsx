@@ -25,6 +25,9 @@ import ProfileScreen from "./src/screens/ProfileScreen";
 import OrderPaymentScreen from "./src/screens/OrderPaymentScreen";
 import BecomeSellerScreen from "./src/screens/BecomeSellerScreen";
 import RulesScreen from "./src/screens/RulesScreen";
+import SettingsScreen from "./src/screens/SettingsScreen";
+import EditProfileScreen from "./src/screens/EditProfileScreen";
+import AboutScreen from "./src/screens/AboutScreen";
 // Panel ekranlari (rol asosida)
 import AdminHomeScreen from "./src/screens/panels/AdminHomeScreen";
 import AdminProfileScreen from "./src/screens/panels/AdminProfileScreen";
@@ -69,7 +72,7 @@ function CatalogStack() {
   return (
     <Stack.Navigator screenOptions={stackScreenOptions}>
       <Stack.Screen name="Katalog" component={CatalogScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="Store" component={StoreScreen} options={{ title: "Do'kon" }} />
+      <Stack.Screen name="Store" component={StoreScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Product" component={ProductScreen} options={{ headerShown: false }} />
     </Stack.Navigator>
   );
@@ -79,7 +82,7 @@ function MealsStack() {
   return (
     <Stack.Navigator screenOptions={stackScreenOptions}>
       <Stack.Screen name="Taomlar" component={MealsScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="Store" component={StoreScreen} options={{ title: "Kafe" }} />
+      <Stack.Screen name="Store" component={StoreScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Product" component={ProductScreen} options={{ headerShown: false }} />
     </Stack.Navigator>
   );
@@ -155,9 +158,12 @@ function RootNav() {
       <Root.Screen name="Login" component={LoginScreen} options={{ title: "Kirish", presentation: "modal" }} />
       <Root.Screen name="OrderPayment" component={OrderPaymentScreen} options={{ title: "Buyurtma to'lovi" }} />
       <Root.Screen name="BecomeSeller" component={BecomeSellerScreen} options={{ title: "🏪 Sotuvchi bo'lish" }} />
-      <Root.Screen name="Rules" component={RulesScreen} options={{ title: "📜 Foydalanish qoidalari" }} />
+      <Root.Screen name="Rules" component={RulesScreen} options={{ title: "Foydalanish shartlari" }} />
+      <Root.Screen name="Settings" component={SettingsScreen} options={{ title: "⚙️ Sozlamalar" }} />
+      <Root.Screen name="EditProfile" component={EditProfileScreen} options={{ title: "Profilni tahrirlash" }} />
+      <Root.Screen name="About" component={AboutScreen} options={{ title: "Ilova haqida" }} />
       {/* Do'kon paneli */}
-      <Root.Screen name="AdminHome" component={AdminHomeScreen} options={{ title: "🛠 Do'kon paneli" }} />
+      <Root.Screen name="AdminHome" component={AdminHomeScreen} options={{ title: "Magazin boshqaruvi" }} />
       <Root.Screen name="AdminProfile" component={AdminProfileScreen} options={{ title: "Do'kon profili" }} />
       <Root.Screen name="AdminPayments" component={AdminPaymentsScreen} options={{ title: "To'lov usullarim" }} />
       <Root.Screen name="AdminDelivery" component={AdminDeliveryScreen} options={{ title: "Yetkazish sozlamasi" }} />

@@ -1,7 +1,7 @@
 """Unified super-admin router."""
 from datetime import timedelta
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,7 @@ from ..models import (SotuvchiSorovi, ObunaTarif, Store, User, PlatformaTolovUsu
                       YetkazishHudud, PlatformaSozlama, Order, Product, Media, Shikoyat, _as_aware, _now)
 from ..security import get_current_user, require_super_admin
 from ..services.push import push_user, send_push
+from ..services.telegram import notify_user as tg_notify
 from .complaints import complaint_out
 
 router = APIRouter(prefix="/api/super-admin", tags=["super-admin"])
@@ -22,6 +23,7 @@ class TarifBody(BaseModel):
     mahsulot_limiti: int | None = None
     oylik_narx: float = 0
     faol: bool = True
+    tavsif: str | None = Field(default=None, max_length=1000)
 
 
 class SellerRequestBody(BaseModel):
@@ -30,11 +32,15 @@ class SellerRequestBody(BaseModel):
     tarif_turi: str = "lite"
     dokon_turi: str = "magazin"
     fish: str
-    tel: str
-    dokon_nomi: str
+    # Lite uchun ixtiyoriy: tel bo'lmasa Telegram tasdiqlagan raqam, dokon_nomi bo'lmasa F.I.Sh. olinadi.
+    tel: str | None = None
+    dokon_nomi: str | None = None
+    email: str | None = Field(default=None, max_length=255)
+    boshqaruvchi_ismi: str | None = Field(default=None, max_length=255)
     manzil: str | None = None
     ish_vaqti: str | None = None
     dokon_rasm_url: str | None = None
+    logotip_url: str | None = None
     lokatsiya_lat: float | None = None
     lokatsiya_lng: float | None = None
     pasport_oldi_url: str | None = None
@@ -71,6 +77,8 @@ def create_seller_request(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    if not user.telegram_id:
+        raise HTTPException(403, "Sotuvchi bo'lish uchun avval profilda Telegramni ulang.")
     if payload.dokon_turi not in ("magazin", "kafe"):
         raise HTTPException(400, "dokon_turi magazin yoki kafe bo'lishi kerak.")
     if payload.sorov_turi not in ("yangi", "yangilash", "pro_otish"):
@@ -79,9 +87,28 @@ def create_seller_request(
         raise HTTPException(400, "tarif_turi lite, pro yoki kafe bo'lishi kerak.")
     if (payload.dokon_turi == "kafe") != (payload.tarif_turi == "kafe"):
         raise HTTPException(400, "Kafe do'koni faqat 'kafe' tarifi bilan ochiladi.")
-    if not payload.pasport_oldi_url or not payload.pasport_orqa_url or not payload.selfi_pasport_url:
+    data = {k: (v.strip() if isinstance(v, str) else v) for k, v in payload.model_dump().items()}
+    data = {k: (v or None) if isinstance(v, str) else v for k, v in data.items()}
+    if not data["fish"]:
+        raise HTTPException(400, "Ism va familiyani kiriting.")
+    # Pasport faqat yangi sotuvchidan so'raladi; yangilash / Pro'ga o'tishda u allaqachon tekshirilgan.
+    if payload.sorov_turi == "yangi" and not (data["pasport_oldi_url"] and data["pasport_orqa_url"] and data["selfi_pasport_url"]):
         raise HTTPException(400, "Pasport oldi, pasport orqa va selfi-pasport rasmlari majburiy.")
-    request = SotuvchiSorovi(user_id=user.id, **payload.model_dump())
+    if payload.sorov_turi != "yangi" and not data["tel"]:
+        mavjud = next((s for s in db.scalars(select(Store)).all() if user.id in (s.admin_ids or [])), None)
+        data["tel"] = mavjud.tel if mavjud else None
+    data["tel"] = data["tel"] or user.tel
+    if payload.sorov_turi == "yangilash" and not data["tel"]:
+        data["tel"] = "-"
+    if payload.tarif_turi in ("pro", "kafe") and payload.sorov_turi != "yangilash":
+        kerak = {"dokon_nomi": "nomi", "manzil": "manzili", "ish_vaqti": "ish vaqti", "tel": "telefon raqami"}
+        yoq = [nom for key, nom in kerak.items() if not data[key]]
+        if yoq:
+            raise HTTPException(400, f"{'Oshxona' if payload.dokon_turi == 'kafe' else 'Magazin'} {', '.join(yoq)} kiritilishi shart.")
+    data["dokon_nomi"] = data["dokon_nomi"] or data["fish"]
+    if not data["tel"]:
+        raise HTTPException(400, "Telefon raqamini kiriting.")
+    request = SotuvchiSorovi(user_id=user.id, **data)
     db.add(request)
     db.commit()
     db.refresh(request)
@@ -100,6 +127,12 @@ def seller_requests(db: Session = Depends(get_db), _: User = Depends(require_sup
         "fish": r.fish,
         "tel": r.tel,
         "dokon_nomi": r.dokon_nomi,
+        "email": r.email,
+        "boshqaruvchi_ismi": r.boshqaruvchi_ismi,
+        "manzil": r.manzil,
+        "ish_vaqti": r.ish_vaqti,
+        "dokon_rasm_url": r.dokon_rasm_url,
+        "logotip_url": r.logotip_url,
         "chek_rasm_url": r.chek_rasm_url,
         "ai_ochigan_summa": float(r.ai_ochigan_summa or 0),
         "ai_xulosasi": r.ai_xulosasi,
@@ -141,15 +174,23 @@ def seller_decision(
         fields = dict(
             nomi=request.dokon_nomi, turi=request.dokon_turi, tarif_turi=request.tarif_turi,
             manzil=request.manzil, tel=request.tel, ish_vaqti=request.ish_vaqti,
-            logo=request.dokon_rasm_url, lokatsiya_lat=request.lokatsiya_lat,
+            boshqaruvchi_ismi=request.boshqaruvchi_ismi or request.fish,
+            logo=request.dokon_rasm_url, logotip=request.logotip_url, lokatsiya_lat=request.lokatsiya_lat,
             lokatsiya_lng=request.lokatsiya_lng, pasport_oldi_url=request.pasport_oldi_url,
             pasport_orqa_url=request.pasport_orqa_url, selfi_pasport_url=request.selfi_pasport_url,
             holat="faol", mahsulot_limiti=tarif.mahsulot_limiti if tarif else None,
         )
-        if existing:
+        if existing and request.sorov_turi == "yangilash":
+            # Faqat obunani uzaytirish: do'kon ma'lumotlari o'zgarmaydi.
+            store = existing
+            store.holat = "faol"
+            if tarif:
+                store.mahsulot_limiti = tarif.mahsulot_limiti
+        elif existing:
             store = existing
             for key, value in fields.items():
-                setattr(store, key, value)
+                if value is not None or key == "mahsulot_limiti":  # bo'sh maydon eski ma'lumotni o'chirmasin
+                    setattr(store, key, value)
         else:
             store = Store(admin_ids=[request.user_id], **fields)
             db.add(store)
@@ -161,13 +202,20 @@ def seller_decision(
 
         user = db.get(User, request.user_id)
         if user:
-            push_user(
-                db,
-                user,
-                "Do'kon tasdiqlandi",
-                f"{store.nomi} do'koningiz tasdiqlandi.",
-                {"type": "store", "store_id": store.id},
-            )
+            yangilash = request.sorov_turi == "yangilash"
+            boshqaruv = "Oshxona boshqaruvi" if store.turi == "kafe" else "Magazin boshqaruvi"
+            sarlavha = "Obuna uzaytirildi" if yangilash else "Xush kelibsiz, sotuvchi!"
+            matn = (f"{store.nomi}: obuna yana 30 kunga uzaytirildi." if yangilash
+                    else f"«{store.nomi}» tasdiqlandi. Profil → {boshqaruv} bo'limidan tovarlaringizni qo'shing.")
+            push_user(db, user, sarlavha, matn, {"type": "store", "store_id": store.id})
+            tg_notify(user.telegram_id, f"🎉 {sarlavha}\n\n{matn}")
+    else:
+        user = db.get(User, request.user_id)
+        if user:
+            matn = (f"«{request.dokon_nomi}» bo'yicha arizangiz rad etildi. Ma'lumotlarni tekshirib, "
+                    "qayta yuboring yoki qo'llab-quvvatlash bilan bog'laning.")
+            push_user(db, user, "Ariza rad etildi", matn, {"type": "seller_request", "id": request.id})
+            tg_notify(user.telegram_id, f"❌ Ariza rad etildi\n\n{matn}")
 
     db.commit()
     return {"id": request.id, "holat": request.holat}
@@ -176,7 +224,7 @@ def seller_decision(
 @router.post("/tariffs")
 def create_tariff(body: TarifBody, db: Session = Depends(get_db), _: User = Depends(require_super_admin)):
     tarif = ObunaTarif(turi=body.turi, nomi=body.nomi, mahsulot_limiti=body.mahsulot_limiti,
-                       oylik_narx=body.oylik_narx, faol=body.faol)
+                       oylik_narx=body.oylik_narx, faol=body.faol, tavsif=(body.tavsif or "").strip() or None)
     db.add(tarif)
     db.commit()
     db.refresh(tarif)
@@ -188,7 +236,7 @@ def list_tariffs(db: Session = Depends(get_db), _: User = Depends(require_super_
     tariffs = db.scalars(select(ObunaTarif)).all()
     return [{"id": t.id, "turi": t.turi, "nomi": t.nomi,
              "mahsulot_limiti": t.mahsulot_limiti,
-             "oylik_narx": float(t.oylik_narx), "faol": t.faol} for t in tariffs]
+             "oylik_narx": float(t.oylik_narx), "faol": t.faol, "tavsif": t.tavsif} for t in tariffs]
 
 
 @router.post("/payment-methods")
@@ -291,6 +339,7 @@ class TarifPatch(BaseModel):
     mahsulot_limiti: int | None = None
     oylik_narx: float | None = None
     faol: bool | None = None
+    tavsif: str | None = Field(default=None, max_length=1000)
 
 
 @router.patch("/tariffs/{tarif_id}")

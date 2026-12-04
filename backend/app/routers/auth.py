@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..database import get_db
-from ..models import User
+from sqlalchemy import select
+
+from ..models import Store, User, _as_aware
 from ..services import auth as auth_service
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -20,10 +22,24 @@ def get_native_user(authorization: str = Header(default=""), db: Session = Depen
     return user
 
 
+def _obunalar(db: Session, user: User) -> list[dict]:
+    """Foydalanuvchi boshqaradigan do'konlarning obunasi (profilda kunlik teskari sanoq uchun)."""
+    result = []
+    for s in db.scalars(select(Store).order_by(Store.id)).all():
+        if user.id not in (s.admin_ids or []):
+            continue
+        tugash = s.obuna_muddati_tugashi or s.arenda_muddati_tugashi
+        result.append({"store_id": s.id, "dokon_nomi": s.nomi, "turi": s.turi, "tarif_turi": s.tarif_turi, "holat": s.holat,
+                       "tugash": _as_aware(tugash).isoformat() if tugash else None})
+    return result
+
+
 def _response(db: Session, user: User) -> dict:
     return {"token": auth_service.make_token(user.id), "user": {
         "id": user.id, "arzon_id": user.id, "ism": user.ism, "email": user.email,
-        "tel": user.tel, "is_kuryer": user.is_kuryer,
+        "tel": user.tel, "tel_tasdiqlangan": bool(user.tel_tasdiqlangan), "is_kuryer": user.is_kuryer,
+        "google_ulangan": bool(user.google_sub), "apple_ulangan": bool(user.apple_sub),
+        "rasm_url": user.rasm_url, "obunalar": _obunalar(db, user),
         "instagram_id": user.instagram_id, "expo_push_token": user.expo_push_token,
         "telegram_id": user.telegram_id, "telegram_username": user.telegram_username,
     }, "roles": auth_service.roles(db, user)}
@@ -61,6 +77,7 @@ class ResetBody(BaseModel):
 class ProfileUpdate(BaseModel):
     ism: str | None = Field(default=None, max_length=255)
     tel: str | None = Field(default=None, max_length=32)
+    rasm_url: str | None = Field(default=None, max_length=512)
     expo_push_token: str | None = Field(default=None, max_length=255)
 
 
@@ -123,6 +140,8 @@ def me(user: User = Depends(get_native_user), db: Session = Depends(get_db)):
 @router.patch("/me")
 def patch_me(payload: ProfileUpdate, user: User = Depends(get_native_user), db: Session = Depends(get_db)):
     updates = payload.model_dump(exclude_unset=True)
+    if "tel" in updates and (updates["tel"] or "").strip() != (user.tel or ""):
+        user.tel_tasdiqlangan = False  # qo'lda kiritilgan raqam tasdiqlanmagan hisoblanadi
     for field, value in updates.items():
         setattr(user, field, value)
     db.commit(); db.refresh(user)

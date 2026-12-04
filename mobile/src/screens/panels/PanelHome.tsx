@@ -40,30 +40,30 @@ export function PanelHome({
       {!!izoh && <Text style={styles.izoh}>{izoh}</Text>}
 
       <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
-        {bolimlar.map((b) => (
-          <TouchableOpacity
-            key={b.key}
-            style={styles.karta}
-            activeOpacity={0.85}
-            onPress={() => onSelect(b.key)}
-          >
-            <View style={[styles.ikonka, { backgroundColor: b.rang + "1A" }]}>
-              <Ionicons name={b.icon} size={24} color={b.rang} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.nomi}>{b.label}</Text>
-              <Text style={styles.kartaIzoh}>{b.izoh}</Text>
-            </View>
-            {!!b.son && (
-              <View style={styles.son}>
-                <Text style={styles.sonText}>{b.son}</Text>
-              </View>
-            )}
-            <Ionicons name="chevron-forward" size={20} color={colors.textFaint} />
-          </TouchableOpacity>
-        ))}
+        {bolimlar.map((b) => <BolimKarta key={b.key} b={b} onPress={() => onSelect(b.key)} />)}
       </View>
     </ScrollView>
+  );
+}
+
+/** Bitta bo'lim kartochkasi: ikonka, nom, izoh, ixtiyoriy son (badge). */
+export function BolimKarta({ b, onPress }: { b: PanelBolim; onPress: () => void }) {
+  return (
+    <TouchableOpacity style={styles.karta} activeOpacity={0.85} onPress={onPress}>
+      <View style={[styles.ikonka, { backgroundColor: b.rang + "1A" }]}>
+        <Ionicons name={b.icon} size={24} color={b.rang} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.nomi}>{b.label}</Text>
+        <Text style={styles.kartaIzoh}>{b.izoh}</Text>
+      </View>
+      {!!b.son && (
+        <View style={styles.son}>
+          <Text style={styles.sonText}>{b.son}</Text>
+        </View>
+      )}
+      <Ionicons name="chevron-forward" size={20} color={colors.textFaint} />
+    </TouchableOpacity>
   );
 }
 

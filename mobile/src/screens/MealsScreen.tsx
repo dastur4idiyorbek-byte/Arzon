@@ -1,116 +1,183 @@
 /**
- * 🍔 Taomlar tabi: Kafe/Oshxonalar + taom kategoriyalari + taomlar (porsiya, vaqt, stop-list).
- * Backend: GET /api/stores (turi=kafe), GET /api/products (kafe do'koni mahsulotlari).
+ * 🍽 Taomlar tabi = OSHXONALAR KATALOGI.
+ *   Mijoz avval oshxonalarni ko'radi (2 ustunli to'r: katta kvadrat rasm + burchagida dumaloq
+ *   logotip + oshxona o'zi qo'ygan nom), birini tanlaydi va taomlarni uning ichidan oladi
+ *   (StoreScreen — menyu, kategoriyalar, savatga qo'shish).
+ *   Ochiq oshxonalar tepada; yopiqlari pastda va xiraroq, lekin menyusini ko'rish mumkin.
+ * Backend: GET /api/stores (turi=kafe), GET /api/products (taomlar soni uchun).
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, StyleSheet, TextInput, Image, TouchableOpacity, ScrollView } from "react-native";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, FlatList, RefreshControl } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { api } from "../api";
-import { colors, radius, spacing, font, border } from "../theme";
+import { colors, radius, spacing, font, tracking, border, shadow } from "../theme";
 import { SkeletonCatalog } from "../ui/Skeleton";
 import { Press } from "../ui/Press";
-import { Product, StoreLite, TAOM_KATEGORIYALARI, toliqUrl } from "../types";
+import { Product, StoreLite } from "../types";
 import { useCart } from "../cart/CartContext";
-import { ProductGrid, Toast } from "../ui/ProductGrid";
+import { DokonLogotip, DokonRasmi } from "../ui/StoreLogo";
 
-const HAMMASI = "__hammasi__";
+const LOGO = 44;
+
+function OshxonaKarta({ k, soni, onPress }: { k: StoreLite; soni: number; onPress: () => void }) {
+  const yopiq = k.ochiq === false;
+  return (
+    <Press style={s.karta} onPress={onPress}>
+      <View style={s.rasmJoy}>
+        <DokonRasmi uri={k.logo} kafe ikonka={40} style={[StyleSheet.absoluteFill, s.rasm]} />
+        {yopiq && <View style={s.xira}><View style={s.yopiqPill}><Text style={s.yopiqText}>Hozir yopiq</Text></View></View>}
+        {!yopiq && !!k.tayyorlanish_vaqti && (
+          <View style={s.vaqt}>
+            <Ionicons name="time-outline" size={11} color={colors.text} />
+            <Text style={s.vaqtText}>~{k.tayyorlanish_vaqti} daq</Text>
+          </View>
+        )}
+      </View>
+      <View style={s.info}>
+        <DokonLogotip uri={k.logotip} nomi={k.nomi} size={LOGO} style={s.logo} />
+        <Text style={s.nom} numberOfLines={2}>{k.nomi}</Text>
+        <View style={s.pastQator}>
+          <View style={[s.nuqta, { backgroundColor: yopiq ? colors.sale : colors.store }]} />
+          <Text style={[s.holat, { color: yopiq ? colors.sale : colors.store }]}>{yopiq ? "Yopiq" : "Ochiq"}</Text>
+          <Text style={s.soni} numberOfLines={1}>· {soni > 0 ? `${soni} ta taom` : "menyu tez orada"}</Text>
+        </View>
+      </View>
+    </Press>
+  );
+}
 
 export default function MealsScreen({ navigation }: any) {
-  const { add } = useCart();
-  const [all, setAll] = useState<Product[]>([]);
+  const { count } = useCart();
   const [kafelar, setKafelar] = useState<StoreLite[]>([]);
+  const [taomSoni, setTaomSoni] = useState<Record<number, number>>({});
   const [q, setQ] = useState("");
-  const [kat, setKat] = useState(HAMMASI);
   const [loading, setLoading] = useState(true);
-  const [toast, setToast] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [yangilanmoqda, setYangilanmoqda] = useState(false);
 
   const load = useCallback(async () => {
     const [p, st] = await Promise.all([api<Product[]>("/api/products"), api<StoreLite[]>("/api/stores")]);
     const kafe = (st.ok && Array.isArray(st.data) ? st.data : []).filter((x) => x.turi === "kafe");
-    const ids = new Set(kafe.map((x) => x.id));
+    const m: Record<number, number> = {};
+    for (const x of p.ok && Array.isArray(p.data) ? p.data : []) m[x.store_id] = (m[x.store_id] || 0) + 1;
     setKafelar(kafe);
-    setAll((p.ok && Array.isArray(p.data) ? p.data : []).filter((x) => ids.has(x.store_id)));
+    setTaomSoni(m);
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
-  const ochiq = useMemo(() => Object.fromEntries(kafelar.map((k) => [k.id, k.ochiq !== false])), [kafelar]);
-  const katlar = useMemo(() => {
-    const extra = Array.from(new Set(all.map((p) => p.kategoriya).filter(Boolean) as string[]))
-      .filter((k) => !TAOM_KATEGORIYALARI.includes(k));
-    return [...TAOM_KATEGORIYALARI, ...extra];
-  }, [all]);
-  const list = all.filter((p) => (!q || p.nomi.toLowerCase().includes(q.toLowerCase())) && (kat === HAMMASI || p.kategoriya === kat));
-
-  function qoshildi(p: Product) {
-    add(p, null, null);
-    setToast(`${p.nomi} — savatga qo'shildi`);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast(null), 1800);
-  }
+  // Ochiqlari tepada; tartib barqaror (sort JS'da barqaror).
+  const royxat = useMemo(() => {
+    const qq = q.trim().toLowerCase();
+    return kafelar
+      .filter((k) => !qq || k.nomi.toLowerCase().includes(qq))
+      .sort((a, b) => Number(a.ochiq === false) - Number(b.ochiq === false));
+  }, [kafelar, q]);
+  const ochiqSoni = kafelar.filter((k) => k.ochiq !== false).length;
+  const juft: (StoreLite | null)[] = royxat.length % 2 === 1 ? [...royxat, null] : royxat;
 
   const header = (
-    <View>
-      <Text style={s.section}>Kafe va oshxonalar</Text>
-      {kafelar.length === 0 && !loading ? <Text style={s.muted}>Hozircha kafe yo'q.</Text> : null}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
-        {kafelar.map((k) => (
-          <Press key={k.id} style={s.item} onPress={() => navigation.navigate("Store", { storeId: k.id })}>
-            <View style={s.img}>
-              {k.logo ? <Image source={{ uri: toliqUrl(k.logo)! }} style={s.imgIn} /> : <Text style={{ fontSize: 28 }}>🍽️</Text>}
-            </View>
-            <Text style={s.name} numberOfLines={1}>{k.nomi}</Text>
-            <Text style={[s.holat, { color: k.ochiq === false ? colors.sale : colors.store }]}>{k.ochiq === false ? "Yopiq" : "Ochiq"}</Text>
-          </Press>
-        ))}
-      </ScrollView>
+    <View style={s.bosh}>
+      <View style={s.sarlavhaQator}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.sarlavha}>Oshxonalar</Text>
+          <Text style={s.izoh}>Tanlang va menyudan buyurtma bering</Text>
+        </View>
+        {kafelar.length > 0 && (
+          <View style={s.soniPill}><Text style={s.soniPillText}>{ochiqSoni} ochiq</Text></View>
+        )}
+      </View>
       <View style={s.searchWrap}>
         <Ionicons name="search" size={18} color={colors.textFaint} />
-        <TextInput style={s.search} value={q} onChangeText={setQ} placeholder="Taom qidirish" placeholderTextColor={colors.textFaint} />
-      </View>
-      <View style={s.chipHost}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chipWrap}>
-          {[HAMMASI, ...katlar].map((k) => (
-            <TouchableOpacity key={k} onPress={() => setKat(k)} style={[s.chip, kat === k && s.chipOn]}>
-              <Text style={[s.chipText, kat === k && { color: "#fff" }]}>{k === HAMMASI ? "Hammasi" : k}</Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        <TextInput style={s.search} value={q} onChangeText={setQ} placeholder="Oshxona qidirish"
+          placeholderTextColor={colors.textFaint} returnKeyType="search" />
+        {!!q && (
+          <TouchableOpacity onPress={() => setQ("")} hitSlop={8}>
+            <Ionicons name="close-circle" size={18} color={colors.textFaint} />
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
 
   return (
     <View style={s.container}>
-      <View style={s.top}><Text style={s.title}>🍔 Taomlar</Text></View>
+      <View style={s.top}>
+        <View>
+          <Text style={s.logoText}>ARZON</Text>
+          <Text style={s.shior}>Taomlar</Text>
+        </View>
+        <TouchableOpacity style={s.cartBtn} onPress={() => navigation.navigate("Savat")}>
+          <Ionicons name="bag-outline" size={22} color={colors.brand} />
+          {count > 0 && <View style={s.badge}><Text style={s.badgeText}>{count}</Text></View>}
+        </TouchableOpacity>
+      </View>
       {loading ? <SkeletonCatalog /> : (
-        <ProductGrid kafe data={list} header={header} kafeOchiq={ochiq} onRefresh={load} onAdd={qoshildi}
-          onOpen={(p) => navigation.navigate("Product", { product: p, kafe: true })} empty="Taom topilmadi." />
+        <FlatList
+          data={juft}
+          keyExtractor={(k, i) => (k ? String(k.id) : `bosh${i}`)}
+          numColumns={2}
+          ListHeaderComponent={header}
+          columnWrapperStyle={s.qator}
+          contentContainerStyle={s.royxat}
+          ListEmptyComponent={
+            <View style={s.yoq}>
+              <Ionicons name="restaurant-outline" size={40} color={colors.textFaint} />
+              <Text style={s.yoqText}>{q ? "Oshxona topilmadi." : "Hozircha oshxona yo'q."}</Text>
+            </View>
+          }
+          refreshControl={
+            <RefreshControl refreshing={yangilanmoqda} tintColor={colors.brand}
+              onRefresh={async () => { setYangilanmoqda(true); await load(); setYangilanmoqda(false); }} />
+          }
+          renderItem={({ item: k }) =>
+            k ? <OshxonaKarta k={k} soni={taomSoni[k.id] || 0} onPress={() => navigation.navigate("Store", { storeId: k.id })} />
+              : <View style={{ flex: 1 }} />}
+        />
       )}
-      <Toast text={toast} />
     </View>
   );
 }
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bgSoft },
-  top: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, backgroundColor: colors.bg },
-  title: { fontSize: font.h1, fontWeight: "900", color: colors.text },
-  section: { fontSize: font.h3, fontWeight: "800", color: colors.text, marginHorizontal: spacing.lg, marginTop: spacing.md },
-  muted: { color: colors.textMuted, marginHorizontal: spacing.lg, marginTop: 8 },
-  row: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: 14 },
-  item: { width: 84, alignItems: "center" },
-  img: { width: 76, height: 76, borderRadius: radius.lg, backgroundColor: colors.secondaryBg, overflow: "hidden", alignItems: "center", justifyContent: "center", ...border.hair },
-  imgIn: { width: 76, height: 76 },
-  name: { marginTop: 6, fontSize: font.tiny, fontWeight: "700", color: colors.text },
-  holat: { fontSize: font.tiny, fontWeight: "800" },
-  searchWrap: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: spacing.lg, backgroundColor: colors.bg, borderRadius: radius.pill, paddingHorizontal: 16, height: 46, ...border.hair },
+  top: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md, backgroundColor: colors.bg,
+    borderBottomWidth: 1, borderBottomColor: colors.lineSoft,
+  },
+  logoText: { fontSize: font.h1, fontWeight: "900", color: colors.brand, letterSpacing: tracking.wide },
+  shior: { fontSize: font.tiny, fontWeight: "700", color: colors.textFaint, letterSpacing: 1.2, textTransform: "uppercase", marginTop: -2 },
+  cartBtn: { width: 44, height: 44, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.brandSoft },
+  badge: { position: "absolute", top: 1, right: 1, minWidth: 19, height: 19, borderRadius: 10, backgroundColor: colors.sale, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, borderWidth: 2, borderColor: colors.bg },
+  badgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+
+  bosh: { paddingTop: spacing.lg, paddingBottom: spacing.xs, gap: spacing.md },
+  sarlavhaQator: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.lg },
+  sarlavha: { fontSize: font.h2, fontWeight: "900", color: colors.text, letterSpacing: tracking.h2 },
+  izoh: { fontSize: font.small, color: colors.textMuted, marginTop: 2 },
+  soniPill: { height: 26, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: colors.storeSoft, alignItems: "center", justifyContent: "center" },
+  soniPillText: { color: colors.store, fontWeight: "900", fontSize: font.small },
+  searchWrap: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: spacing.lg, backgroundColor: colors.bg, borderRadius: radius.pill, paddingHorizontal: 16, height: 48, ...border.hair, ...shadow.xs },
   search: { flex: 1, color: colors.text, fontSize: font.body, padding: 0 },
-  chipHost: { height: 52, flexGrow: 0, flexShrink: 0 },
-  chipWrap: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: 8, alignItems: "center" },
-  chip: { height: 34, justifyContent: "center", paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.bg, ...border.hair },
-  chipOn: { backgroundColor: colors.text },
-  chipText: { color: colors.textMuted, fontWeight: "700", fontSize: font.small },
+
+  qator: { gap: spacing.md, paddingHorizontal: spacing.lg },
+  royxat: { gap: spacing.md, paddingBottom: spacing.xxl },
+  yoq: { alignItems: "center", marginTop: 48, gap: spacing.md },
+  yoqText: { color: colors.textMuted, fontWeight: "700" },
+
+  karta: { flex: 1, backgroundColor: colors.bg, borderRadius: radius.xl, ...border.hair, ...shadow.sm },
+  rasmJoy: { aspectRatio: 1, borderTopLeftRadius: radius.xl - 1, borderTopRightRadius: radius.xl - 1, overflow: "hidden" },
+  rasm: { width: "100%", height: "100%" },
+  xira: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(255,255,255,0.55)", alignItems: "center", justifyContent: "center" },
+  yopiqPill: { backgroundColor: colors.text, paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill },
+  yopiqText: { color: "#fff", fontWeight: "800", fontSize: font.tiny },
+  vaqt: { position: "absolute", top: 8, right: 8, flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: "rgba(255,255,255,0.92)", paddingHorizontal: 7, paddingVertical: 3, borderRadius: radius.pill },
+  vaqtText: { fontSize: 10.5, fontWeight: "800", color: colors.text },
+  logo: { position: "absolute", left: 10, top: -LOGO / 2 },
+  info: { paddingHorizontal: 12, paddingTop: LOGO / 2 + 6, paddingBottom: 12, gap: 4 },
+  nom: { fontSize: font.body + 1, lineHeight: 19, fontWeight: "900", color: colors.text, letterSpacing: tracking.h2 },
+  pastQator: { flexDirection: "row", alignItems: "center", gap: 4 },
+  nuqta: { width: 7, height: 7, borderRadius: 4 },
+  holat: { fontSize: font.tiny, fontWeight: "800" },
+  soni: { flexShrink: 1, fontSize: font.tiny, color: colors.textMuted, fontWeight: "600" },
 });

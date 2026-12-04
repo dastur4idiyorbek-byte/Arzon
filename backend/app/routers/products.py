@@ -41,7 +41,8 @@ def list_stores(db: Session = Depends(get_db)):
         Store.tarif_turi.in_(["pro", "kafe"]),
     )).all()
     return [{"id": s.id, "nomi": s.nomi, "turi": s.turi, "tarif_turi": s.tarif_turi,
-             "logo": s.logo, "ochiq": s.ochiq, "manzil": s.manzil,
+             "logo": s.logo, "logotip": s.logotip, "ochiq": s.ochiq, "manzil": s.manzil,
+             "tayyorlanish_vaqti": s.tayyorlanish_vaqti,
              "lokatsiya_lat": float(s.lokatsiya_lat) if s.lokatsiya_lat is not None else None,
              "lokatsiya_lng": float(s.lokatsiya_lng) if s.lokatsiya_lng is not None else None,
              "sotish_toxtatilgan": s.holat == "vaqtincha_toxtatilgan"} for s in stores]
@@ -53,7 +54,7 @@ def store_detail(store_id: int, db: Session = Depends(get_db)):
     if store is None:
         raise HTTPException(404, "Do'kon topilmadi.")
     return {"id": store.id, "nomi": store.nomi, "turi": store.turi, "tarif_turi": store.tarif_turi,
-            "logo": store.logo, "boshqaruvchi_ismi": store.boshqaruvchi_ismi, "manzil": store.manzil,
+            "logo": store.logo, "logotip": store.logotip, "boshqaruvchi_ismi": store.boshqaruvchi_ismi, "manzil": store.manzil,
             "tel": store.tel, "ish_vaqti": store.ish_vaqti, "ochiq": store.ochiq,
             "tayyorlanish_vaqti": store.tayyorlanish_vaqti, "yetkazish_rejimi": store.yetkazish_rejimi,
             "kuryer_narxi": float(store.kuryer_narxi or 0),
@@ -96,7 +97,7 @@ def public_tariffs(db: Session = Depends(get_db)):
     """Subscription plans a future seller can choose from."""
     rows = db.scalars(select(ObunaTarif).where(ObunaTarif.faol.is_(True)).order_by(ObunaTarif.oylik_narx)).all()
     return [{"id": t.id, "turi": t.turi, "nomi": t.nomi, "mahsulot_limiti": t.mahsulot_limiti,
-             "oylik_narx": float(t.oylik_narx)} for t in rows]
+             "oylik_narx": float(t.oylik_narx), "tavsif": t.tavsif} for t in rows]
 
 
 @router.get("/platform/tolov-usullari")

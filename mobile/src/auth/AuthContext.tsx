@@ -9,6 +9,17 @@ import { registerPush, unregisterPush } from "../push";
 
 const TOKEN_KEY = "arzon_token";
 
+export type Obuna = {
+  store_id: number;
+  dokon_nomi: string;
+  /** "magazin" yoki "kafe" — profilda «Magazin/Oshxona boshqaruvi» deb yozish uchun. */
+  turi?: string;
+  tarif_turi: "lite" | "pro" | "kafe" | string;
+  holat: string;
+  /** ISO sana; null — muddatsiz. */
+  tugash: string | null;
+};
+
 export type AuthUser = {
   id: number;
   /** ARZON ID — foydalanuvchining yagona raqami (kirish usulidan qat'i nazar). */
@@ -16,6 +27,14 @@ export type AuthUser = {
   ism: string | null;
   email: string | null;
   tel: string | null;
+  /** Raqam Telegram orqali tasdiqlangan. */
+  tel_tasdiqlangan?: boolean;
+  google_ulangan?: boolean;
+  apple_ulangan?: boolean;
+  /** Profil rasmi. */
+  rasm_url?: string | null;
+  /** Foydalanuvchi boshqaradigan do'konlar obunasi (sotuvchi bo'lsa). */
+  obunalar?: Obuna[];
   telegram_id: number | null;
   telegram_username?: string | null;
   is_kuryer?: boolean;

@@ -99,7 +99,7 @@ def _seller_request(client, headers, **over):
 def test_seller_approval_sets_expiry_and_new_request_keeps_old_store(client, monkeypatch):
     monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
     boss, _ = _tg_user(777, "Boss")
-    seller, seller_id = _register(client, "seller@example.test")
+    seller, seller_id = _tg_user(301)
 
     rid = _seller_request(client, seller).json()["id"]
     assert client.post(f"/api/super-admin/seller-requests/{rid}/decision", headers=boss,
@@ -118,9 +118,74 @@ def test_seller_approval_sets_expiry_and_new_request_keeps_old_store(client, mon
         assert sorted(s.nomi for s in db.query(Store).all()) == ["Second", "Shop"]
 
 
+def test_lite_request_needs_only_name_and_passport(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777, "Boss")
+    seller, seller_id = _tg_user(303, tel="+998901112233", tel_tasdiqlangan=True)
+    r = client.post("/api/super-admin/seller-requests", headers=seller, json=dict(
+        tarif_turi="lite", fish="Ali Valiyev", email="ali@mail.uz",
+        pasport_oldi_url="/m/1", pasport_orqa_url="/m/2", selfi_pasport_url="/m/3"))
+    assert r.status_code == 200
+    req = next(x for x in client.get("/api/super-admin/seller-requests", headers=boss).json() if x["id"] == r.json()["id"])
+    assert (req["dokon_nomi"], req["tel"], req["email"]) == ("Ali Valiyev", "+998901112233", "ali@mail.uz")
+    # pasportsiz yangi ariza qabul qilinmaydi
+    assert client.post("/api/super-admin/seller-requests", headers=seller, json=dict(
+        tarif_turi="lite", fish="Ali Valiyev")).status_code == 400
+
+
+def test_pro_request_requires_store_details_and_sets_logo(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777, "Boss")
+    seller, _ = _tg_user(304)
+    base = dict(tarif_turi="pro", fish="Ali", pasport_oldi_url="/m/1", pasport_orqa_url="/m/2", selfi_pasport_url="/m/3")
+    bad = client.post("/api/super-admin/seller-requests", headers=seller, json=base)
+    assert bad.status_code == 400 and "nomi" in bad.json()["detail"]
+    rid = client.post("/api/super-admin/seller-requests", headers=seller, json=dict(
+        base, dokon_nomi="Zamon", boshqaruvchi_ismi="Vali", manzil="Toshkent", ish_vaqti="9-21",
+        tel="+998900000000", logotip_url="/m/logo")).json()["id"]
+    client.post(f"/api/super-admin/seller-requests/{rid}/decision", headers=boss, json={"holat": "tasdiqlandi"})
+    with SessionLocal() as db:
+        store = db.query(Store).one()
+        assert (store.nomi, store.boshqaruvchi_ismi, store.logotip, store.logo) == ("Zamon", "Vali", "/m/logo", None)
+
+
+def test_renewal_extends_without_passport_and_keeps_store(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777, "Boss")
+    seller, seller_id = _tg_user(305)
+    rid = _seller_request(client, seller, dokon_nomi="Shop").json()["id"]
+    client.post(f"/api/super-admin/seller-requests/{rid}/decision", headers=boss, json={"holat": "tasdiqlandi"})
+    r = client.post("/api/super-admin/seller-requests", headers=seller, json=dict(
+        sorov_turi="yangilash", tarif_turi="lite", fish="A B"))
+    assert r.status_code == 200
+    client.post(f"/api/super-admin/seller-requests/{r.json()['id']}/decision", headers=boss, json={"holat": "tasdiqlandi"})
+    with SessionLocal() as db:
+        store = db.query(Store).one()
+        exp = store.arenda_muddati_tugashi
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        assert store.nomi == "Shop" and store.pasport_oldi_url == "/m/1"
+        assert exp - datetime.now(timezone.utc) > timedelta(days=59)
+
+
+def test_tariff_description_is_public(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777, "Boss")
+    tid = client.post("/api/super-admin/tariffs", headers=boss, json={"turi": "pro", "nomi": "Pro", "oylik_narx": 1, "tavsif": "Katalogda o'z sahifangiz"}).json()["id"]
+    assert client.get("/api/tariflar").json()[0]["tavsif"] == "Katalogda o'z sahifangiz"
+    client.patch(f"/api/super-admin/tariffs/{tid}", headers=boss, json={"tavsif": "Yangi"})
+    assert client.get("/api/tariflar").json()[0]["tavsif"] == "Yangi"
+
+
 def test_cafe_tariff_must_match_cafe_store(client):
-    seller, _ = _register(client, "g@example.test")
+    seller, _ = _tg_user(302)
     assert _seller_request(client, seller, dokon_turi="kafe", tarif_turi="lite").status_code == 400
+
+
+def test_seller_request_requires_telegram(client):
+    seller, _ = _register(client, "no-tg@example.test")
+    r = _seller_request(client, seller)
+    assert r.status_code == 403 and "Telegram" in r.json()["detail"]
 
 
 def test_customer_cannot_cancel_or_reject_orders(client):
@@ -130,3 +195,22 @@ def test_customer_cannot_cancel_or_reject_orders(client):
         "items": [{"product_id": pid, "soni": 1}], "yetkazish_turi": "kuryer", "manzil": "x"}
     ).json()["buyurtmalar"][0]["id"]
     assert client.post(f"/api/orders/{oid}/mijoz-rad-etdi", headers=headers).status_code in (404, 405)
+
+
+def test_decision_sends_telegram_welcome_and_panel_counts(client, monkeypatch):
+    from backend.app.routers import super_admin as sa
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    sent = []
+    monkeypatch.setattr(sa, "tg_notify", lambda tid, text: sent.append((tid, text)) or True)
+    boss, _ = _tg_user(777, "Boss")
+    seller, _ = _tg_user(306)
+    rid = _seller_request(client, seller, dokon_nomi="Yulduz").json()["id"]
+    client.post(f"/api/super-admin/seller-requests/{rid}/decision", headers=boss, json={"holat": "tasdiqlandi"})
+    assert sent and sent[-1][0] == 306 and "Xush kelibsiz" in sent[-1][1] and "Magazin boshqaruvi" in sent[-1][1]
+    stores = client.get("/api/admin/stores", headers=seller).json()
+    assert stores[0]["mahsulot_soni"] == 0 and stores[0]["yangi_buyurtmalar"] == 0
+
+    other, _ = _tg_user(307)
+    rid2 = _seller_request(client, other, dokon_nomi="Rad").json()["id"]
+    client.post(f"/api/super-admin/seller-requests/{rid2}/decision", headers=boss, json={"holat": "rad_etildi"})
+    assert sent[-1][0] == 307 and "rad etildi" in sent[-1][1]

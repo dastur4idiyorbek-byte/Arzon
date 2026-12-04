@@ -79,6 +79,18 @@ function Arizalar() {
             </View>
             <Text style={s.muted}>{TUR[r.sorov_turi] || r.sorov_turi} · {String(r.tarif_turi).toUpperCase()} · {r.dokon_turi}</Text>
             <Text style={s.muted}>{r.fish} · {r.tel} · ARZON ID #{r.user_id}</Text>
+            {!!r.email && <Text style={s.muted}>✉️ {r.email}</Text>}
+            {(r.tarif_turi === "pro" || r.tarif_turi === "kafe") && (
+              <Text style={s.muted}>
+                {[r.boshqaruvchi_ismi && `👤 ${r.boshqaruvchi_ismi}`, r.manzil && `📍 ${r.manzil}`, r.ish_vaqti && `🕘 ${r.ish_vaqti}`].filter(Boolean).join("  ·  ")}
+              </Text>
+            )}
+            {(r.dokon_rasm_url || r.logotip_url) && (
+              <View style={s.rasmRow}>
+                {r.dokon_rasm_url && <MaxfiyRasm url={r.dokon_rasm_url} label="Do'kon rasmi" />}
+                {r.logotip_url && <MaxfiyRasm url={r.logotip_url} label="Logotip" />}
+              </View>
+            )}
             <View style={s.rasmRow}>
               <MaxfiyRasm url={r.pasport_oldi_url} label="Pasport oldi" />
               <MaxfiyRasm url={r.pasport_orqa_url} label="Pasport orqa" />
@@ -251,11 +263,11 @@ function Tariflar() {
     const body = {
       turi: forma.turi, nomi: forma.nomi.trim(),
       mahsulot_limiti: forma.limit.trim() ? Number(forma.limit) : null,
-      oylik_narx: Number(forma.narx) || 0, faol: forma.faol,
+      oylik_narx: Number(forma.narx) || 0, faol: forma.faol, tavsif: (forma.tavsif || "").trim() || null,
     };
     setBusy(true);
     const ok = forma.id
-      ? await qil(`/api/super-admin/tariffs/${forma.id}`, "PATCH", { nomi: body.nomi, mahsulot_limiti: body.mahsulot_limiti, oylik_narx: body.oylik_narx, faol: body.faol })
+      ? await qil(`/api/super-admin/tariffs/${forma.id}`, "PATCH", { nomi: body.nomi, mahsulot_limiti: body.mahsulot_limiti, oylik_narx: body.oylik_narx, faol: body.faol, tavsif: body.tavsif })
       : await qil("/api/super-admin/tariffs", "POST", body);
     setBusy(false);
     if (ok) { setForma(null); reload(); }
@@ -266,7 +278,7 @@ function Tariflar() {
       { text: "O'chirish", style: "destructive", onPress: async () => { if (await qil(`/api/super-admin/tariffs/${t.id}`, "DELETE")) reload(); } },
     ]);
   }
-  const bosh = { turi: "lite", nomi: "", limit: "", narx: "0", faol: true };
+  const bosh = { turi: "lite", nomi: "", limit: "", narx: "0", faol: true, tavsif: "" };
 
   if (loading || metodlar.loading) return <Loader />;
   return (
@@ -277,8 +289,9 @@ function Tariflar() {
           <View style={{ flex: 1 }}>
             <Text style={s.h3}>{t.nomi} <Text style={s.muted}>({String(t.turi).toUpperCase()})</Text></Text>
             <Text style={s.muted}>{money(t.oylik_narx)} so'm/oy · limit: {t.mahsulot_limiti ?? "∞"}{t.faol ? "" : " · o'chiq"}</Text>
+            {!!t.tavsif && <Text style={s.muted} numberOfLines={2}>📝 {t.tavsif}</Text>}
           </View>
-          <TouchableOpacity onPress={() => setForma({ id: t.id, turi: t.turi, nomi: t.nomi, limit: t.mahsulot_limiti != null ? String(t.mahsulot_limiti) : "", narx: String(t.oylik_narx), faol: t.faol })} hitSlop={8}><Text style={s.link}>Tahrir</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => setForma({ id: t.id, turi: t.turi, nomi: t.nomi, limit: t.mahsulot_limiti != null ? String(t.mahsulot_limiti) : "", narx: String(t.oylik_narx), faol: t.faol, tavsif: t.tavsif || "" })} hitSlop={8}><Text style={s.link}>Tahrir</Text></TouchableOpacity>
           <TouchableOpacity onPress={() => ochir(t)} hitSlop={8} style={{ marginLeft: 12 }}><Text style={s.del}>×</Text></TouchableOpacity>
         </View>
       ))}
@@ -289,6 +302,8 @@ function Tariflar() {
           <Input label="Nomi" value={forma.nomi} onChangeText={(v) => setForma({ ...forma, nomi: v })} />
           <Input label="Mahsulot limiti (bo'sh = cheksiz)" value={forma.limit} onChangeText={(v) => setForma({ ...forma, limit: v })} keyboardType="number-pad" />
           <Input label="Oylik narx" value={forma.narx} onChangeText={(v) => setForma({ ...forma, narx: v })} keyboardType="numeric" />
+          <Input label="Qisqacha tavsif (sotuvchiga tanlashdan oldin ko'rsatiladi)" value={forma.tavsif}
+            onChangeText={(v) => setForma({ ...forma, tavsif: v })} placeholder="Masalan: katalogda o'z sahifangiz va logotipingiz" multiline />
           <View style={s.switchRow}><Text style={s.body}>Faol</Text><Switch value={forma.faol} onValueChange={(v) => setForma({ ...forma, faol: v })} /></View>
           <PrimaryButton label="Saqlash" onPress={saqla} busy={busy} tone="store" />
           <Btn label="Bekor qilish" tone="ghost" onPress={() => setForma(null)} style={{ marginTop: 8 }} />

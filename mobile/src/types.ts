@@ -72,19 +72,23 @@ export type StoreLite = {
   nomi: string;
   turi: "magazin" | "kafe" | string;
   tarif_turi: "lite" | "pro" | "kafe" | string;
+  /** Do'konning 1:1 RASMI (tarixiy nom). */
   logo?: string | null;
+  /** Dumaloq logotip. */
+  logotip?: string | null;
   ochiq?: boolean;
   manzil?: string | null;
   lokatsiya_lat?: number | null;
   lokatsiya_lng?: number | null;
   sotish_toxtatilgan?: boolean;
+  /** Kafe uchun: o'rtacha tayyorlanish vaqti (daqiqa). */
+  tayyorlanish_vaqti?: number | null;
 };
 
 export type StoreDetail = StoreLite & {
   boshqaruvchi_ismi?: string | null;
   tel?: string | null;
   ish_vaqti?: string | null;
-  tayyorlanish_vaqti?: number | null;
   yetkazish_rejimi?: string;
   kuryer_narxi?: number;
 };
