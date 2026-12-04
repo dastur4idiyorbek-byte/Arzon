@@ -23,7 +23,8 @@ def get_native_user(authorization: str = Header(default=""), db: Session = Depen
 def _response(db: Session, user: User) -> dict:
     return {"token": auth_service.make_token(user.id), "user": {
         "id": user.id, "arzon_id": user.id, "ism": user.ism, "email": user.email,
-        "tel": user.tel, "is_kuryer": user.is_kuryer,
+        "tel": user.tel, "tel_tasdiqlangan": bool(user.tel_tasdiqlangan), "is_kuryer": user.is_kuryer,
+        "google_ulangan": bool(user.google_sub), "apple_ulangan": bool(user.apple_sub),
         "instagram_id": user.instagram_id, "expo_push_token": user.expo_push_token,
         "telegram_id": user.telegram_id, "telegram_username": user.telegram_username,
     }, "roles": auth_service.roles(db, user)}
@@ -123,6 +124,8 @@ def me(user: User = Depends(get_native_user), db: Session = Depends(get_db)):
 @router.patch("/me")
 def patch_me(payload: ProfileUpdate, user: User = Depends(get_native_user), db: Session = Depends(get_db)):
     updates = payload.model_dump(exclude_unset=True)
+    if "tel" in updates and (updates["tel"] or "").strip() != (user.tel or ""):
+        user.tel_tasdiqlangan = False  # qo'lda kiritilgan raqam tasdiqlanmagan hisoblanadi
     for field, value in updates.items():
         setattr(user, field, value)
     db.commit(); db.refresh(user)

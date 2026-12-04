@@ -99,7 +99,7 @@ def _seller_request(client, headers, **over):
 def test_seller_approval_sets_expiry_and_new_request_keeps_old_store(client, monkeypatch):
     monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
     boss, _ = _tg_user(777, "Boss")
-    seller, seller_id = _register(client, "seller@example.test")
+    seller, seller_id = _tg_user(301)
 
     rid = _seller_request(client, seller).json()["id"]
     assert client.post(f"/api/super-admin/seller-requests/{rid}/decision", headers=boss,
@@ -119,8 +119,14 @@ def test_seller_approval_sets_expiry_and_new_request_keeps_old_store(client, mon
 
 
 def test_cafe_tariff_must_match_cafe_store(client):
-    seller, _ = _register(client, "g@example.test")
+    seller, _ = _tg_user(302)
     assert _seller_request(client, seller, dokon_turi="kafe", tarif_turi="lite").status_code == 400
+
+
+def test_seller_request_requires_telegram(client):
+    seller, _ = _register(client, "no-tg@example.test")
+    r = _seller_request(client, seller)
+    assert r.status_code == 403 and "Telegram" in r.json()["detail"]
 
 
 def test_customer_cannot_cancel_or_reject_orders(client):

@@ -13,11 +13,21 @@ def _configure(monkeypatch):
     monkeypatch.setattr(settings, "telegram_bot_token", "")  # no real Telegram calls in tests
 
 
-def _confirm(client, token, tg_id=4242, name="Ali"):
+def _start_bot(client, token, tg_id=4242):
     client.post("/api/telegram/webhook", headers=SECRET, json={"message": {
         "chat": {"id": tg_id, "type": "private"}, "text": f"/start {token}", "from": {"id": tg_id}}})
-    client.post("/api/telegram/webhook", headers=SECRET, json={"callback_query": {
-        "id": "1", "data": f"ok:{token}", "from": {"id": tg_id, "first_name": name, "username": "ali_u"}}})
+
+
+def _share_contact(client, tg_id=4242, contact_owner=None, phone="998901234567", name="Ali"):
+    client.post("/api/telegram/webhook", headers=SECRET, json={"message": {
+        "chat": {"id": tg_id, "type": "private"},
+        "from": {"id": tg_id, "first_name": name, "username": "ali_u"},
+        "contact": {"phone_number": phone, "user_id": contact_owner or tg_id}}})
+
+
+def _confirm(client, token, tg_id=4242, name="Ali"):
+    _start_bot(client, token, tg_id)
+    _share_contact(client, tg_id, name=name)
 
 
 def test_telegram_login_flow(client, monkeypatch):
@@ -30,6 +40,8 @@ def test_telegram_login_flow(client, monkeypatch):
     done = client.post("/api/auth/telegram/poll", json={"token": start["token"]}).json()
     assert done["holat"] == "tasdiqlandi" and done["token"]
     assert done["user"]["telegram_id"] == 4242 and "super_admin" in done["roles"]
+    # Telegram tasdiqlagan raqam profilga yoziladi
+    assert done["user"]["tel"] == "+998901234567" and done["user"]["tel_tasdiqlangan"] is True
     # one-time use
     assert client.post("/api/auth/telegram/poll", json={"token": start["token"]}).status_code == 410
     # the issued token really works
@@ -37,12 +49,46 @@ def test_telegram_login_flow(client, monkeypatch):
     assert client.get("/api/super-admin/reports", headers=headers).status_code == 200
 
 
-def test_telegram_start_without_confirm_button_does_not_log_in(client, monkeypatch):
+def test_telegram_start_without_sharing_contact_does_not_log_in(client, monkeypatch):
     _configure(monkeypatch)
     token = client.post("/api/auth/telegram/start").json()["token"]
-    client.post("/api/telegram/webhook", headers=SECRET, json={"message": {
-        "chat": {"id": 9, "type": "private"}, "text": f"/start {token}", "from": {"id": 9}}})
+    _start_bot(client, token, 9)
     assert client.post("/api/auth/telegram/poll", json={"token": token}).json()["holat"] == "kutilmoqda"
+
+
+def test_someone_elses_contact_is_rejected(client, monkeypatch):
+    _configure(monkeypatch)
+    token = client.post("/api/auth/telegram/start").json()["token"]
+    _start_bot(client, token, 9)
+    _share_contact(client, 9, contact_owner=10)  # boshqa odamning kontakti
+    assert client.post("/api/auth/telegram/poll", json={"token": token}).json()["holat"] == "kutilmoqda"
+    _share_contact(client, 11)  # /start bosmagan odam — hech narsa tasdiqlanmaydi
+    assert client.post("/api/auth/telegram/poll", json={"token": token}).json()["holat"] == "kutilmoqda"
+
+
+def test_link_telegram_to_email_account(client, monkeypatch):
+    _configure(monkeypatch)
+    headers, uid = _register(client, "link@example.test")
+    assert client.post("/api/auth/telegram/link/start").status_code == 401
+    token = client.post("/api/auth/telegram/link/start", headers=headers).json()["token"]
+    _confirm(client, token, tg_id=555)
+    done = client.post("/api/auth/telegram/poll", json={"token": token}).json()
+    assert done["user"]["id"] == uid and done["user"]["telegram_id"] == 555
+    assert done["user"]["email"] == "link@example.test" and done["user"]["tel_tasdiqlangan"] is True
+    assert client.post("/api/auth/telegram/link/start", headers=headers).status_code == 409
+    # qo'lda o'zgartirilgan raqam endi tasdiqlanmagan
+    me = client.patch("/api/auth/me", headers=headers, json={"tel": "+998000000000"}).json()
+    assert me["user"]["tel_tasdiqlangan"] is False
+
+
+def test_link_refuses_telegram_owned_by_another_account(client, monkeypatch):
+    _configure(monkeypatch)
+    _tg_user(555)
+    headers, _ = _register(client, "other@example.test")
+    token = client.post("/api/auth/telegram/link/start", headers=headers).json()["token"]
+    _confirm(client, token, tg_id=555)
+    assert client.post("/api/auth/telegram/poll", json={"token": token}).status_code == 409
+    assert client.get("/api/auth/me", headers=headers).json()["user"]["telegram_id"] is None
 
 
 def test_webhook_rejects_wrong_or_missing_secret(client, monkeypatch):

@@ -28,7 +28,9 @@ python -m pytest backend/tests -v
 1. @BotFather da bot yarating, token va username oling.
 2. Render'da `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET` (uzun tasodifiy qator), `PUBLIC_BASE_URL`, `SUPER_ADMIN_TELEGRAM_IDS` o'zgaruvchilarini kiriting.
 3. Backend ishga tushganda webhook o'zi ulanadi.
-4. Ilova `POST /api/auth/telegram/start` dan havola oladi, foydalanuvchi botda tasdiqlaydi, ilova `POST /api/auth/telegram/poll` ni so'rab turadi va tokenni oladi.
+4. Ilova `POST /api/auth/telegram/start` dan havola oladi, foydalanuvchi botda «📱 Raqamni ulashish» tugmasini bosadi (faqat o'z kontakti qabul qilinadi), ilova `POST /api/auth/telegram/poll` ni so'rab turadi va tokenni oladi. Telegram tasdiqlagan raqam `tel` ga yoziladi (`tel_tasdiqlangan=True`). SMS/WhatsApp kerak emas — bepul.
+5. Email/Google bilan kirgan hisobga Telegram profil bo'limida ulanadi: `POST /api/auth/telegram/link/start` (keyin xuddi shu `/poll`).
+6. Sotuvchi bo'lish (Lite/Pro obuna arizasi) faqat Telegram ulangan hisob bilan mumkin — aks holda `403`.
 
 ## Muhim holatlar
 

@@ -20,6 +20,8 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)  # ARZON ID
     ism: Mapped[str | None] = mapped_column(String(255), nullable=True)
     tel: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # True — raqamni Telegram o'zi tasdiqlagan (bot orqali "Raqamni ulashish"). Qo'lda o'zgartirilsa — False.
+    tel_tasdiqlangan: Mapped[bool] = mapped_column(Boolean, default=False)
     email: Mapped[str | None] = mapped_column(String(255), unique=True, index=True, nullable=True)
     parol_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     google_sub: Mapped[str | None] = mapped_column(String(255), unique=True, index=True, nullable=True)
@@ -256,4 +258,8 @@ class TelegramLogin(Base):
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     ism: Mapped[str | None] = mapped_column(String(255), nullable=True)
     username: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Telegram tasdiqlagan telefon raqami (kontakt ulashilganda).
+    tel: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # To'ldirilgan bo'lsa — bu kirish emas, MAVJUD hisobga Telegramni ulash so'rovi.
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     yaratilgan_vaqt: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

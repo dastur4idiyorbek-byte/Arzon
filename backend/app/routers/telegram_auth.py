@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..database import get_db
 from ..models import TelegramLogin, User
-from ..security import RateLimiter
+from ..security import RateLimiter, get_current_user
 from ..services import telegram
 from .auth import _response
 
@@ -23,18 +23,36 @@ class PollBody(BaseModel):
     token: str
 
 
-@router.post("/api/auth/telegram/start")
-def telegram_start(request: Request, db: Session = Depends(get_db)):
+def _start(request: Request, db: Session, user_id: int | None) -> dict:
     if not settings.telegram_bot_username:
         raise HTTPException(503, "Telegram orqali kirish hozircha sozlanmagan.")
     if not _limiter.check(request.client.host if request.client else "unknown"):
         raise HTTPException(429, "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring.")
-    login = telegram.new_login(db)
+    login = telegram.new_login(db, user_id=user_id)
     return {
         "token": login.token,
         "bot_url": f"https://t.me/{settings.telegram_bot_username.lstrip('@')}?start={login.token}",
         "muddat_soniya": int(telegram.LOGIN_TTL.total_seconds()),
     }
+
+
+@router.post("/api/auth/telegram/start")
+def telegram_start(request: Request, db: Session = Depends(get_db)):
+    return _start(request, db, None)
+
+
+@router.post("/api/auth/telegram/link/start")
+def telegram_link_start(request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Email/Google bilan kirgan hisobga Telegramni ulash (sotuvchi bo'lish uchun shart)."""
+    if user.telegram_id:
+        raise HTTPException(409, "Telegram allaqachon ulangan.")
+    return _start(request, db, user.id)
+
+
+def _apply_phone(user: User, login: TelegramLogin) -> None:
+    if login.tel:
+        user.tel = login.tel
+        user.tel_tasdiqlangan = True
 
 
 @router.post("/api/auth/telegram/poll")
@@ -44,14 +62,27 @@ def telegram_poll(payload: PollBody, db: Session = Depends(get_db)):
         raise HTTPException(410, "Kirish havolasi eskirgan. Qaytadan urinib ko'ring.")
     if login.holat != "tasdiqlandi":
         return {"holat": "kutilmoqda"}
-    user = db.scalar(select(User).where(User.telegram_id == login.telegram_id))
-    if user is None:
+    owner = db.scalar(select(User).where(User.telegram_id == login.telegram_id))
+    if login.user_id is not None:  # mavjud hisobga ulash
+        user = db.get(User, login.user_id)
+        if user is None:
+            raise HTTPException(410, "Hisob topilmadi.")
+        if owner is not None and owner.id != user.id:
+            login.holat = "ishlatildi"
+            db.commit()
+            raise HTTPException(409, "Bu Telegram boshqa ARZON hisobiga ulangan. O'sha hisob bilan Telegram orqali kiring.")
+        user.telegram_id = login.telegram_id
+        user.telegram_username = login.username or user.telegram_username
+        user.ism = user.ism or login.ism
+    elif owner is None:
         user = User(telegram_id=login.telegram_id, telegram_username=login.username, ism=login.ism)
         db.add(user)
         db.flush()
     else:
+        user = owner
         user.telegram_username = login.username or user.telegram_username
         user.ism = user.ism or login.ism
+    _apply_phone(user, login)
     if login.telegram_id in settings.kuryer_telegram_id_list:
         user.is_kuryer = True
     login.holat = "ishlatildi"

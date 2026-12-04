@@ -5,12 +5,14 @@
  * Admin paneldan `route.params.sorov_turi` = "yangilash" | "pro_otish" bilan ham ochiladi.
  */
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Image } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, Alert, Image, ActivityIndicator } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import * as Clipboard from "expo-clipboard";
 import { api, money, xatoMatni } from "../api";
 import { colors, radius, spacing, font, border } from "../theme";
 import { useAuth } from "../auth/AuthContext";
+import { useTelegramAuth } from "../auth/useTelegramAuth";
 import { TolovUsuli, toliqUrl } from "../types";
 import { Screen, Card, Loader } from "./panels/PanelUI";
 import { Input, ImageField, Chips, Label, PrimaryButton, Badge } from "../ui/Form";
@@ -44,6 +46,7 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
   const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
   const [chek, setChek] = useState<Picked | null>(null);
   const [busy, setBusy] = useState(false);
+  const tg = useTelegramAuth("ulash");
 
   const load = useCallback(async () => {
     const [t, u, m] = await Promise.all([
@@ -63,6 +66,36 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
   useEffect(() => { if (user) { setFish((v) => v || user.ism || ""); setTel((v) => v || user.tel || ""); } }, [user]);
 
   if (loading) return <Loader />;
+  if (!user?.telegram_id) {
+    // Lite/Pro obuna faqat Telegram ulangan hisob bilan: buyurtma xabarlari bot orqali keladi,
+    // raqam tasdiqlangan bo'ladi. Backend ham buni tekshiradi (403).
+    return (
+      <Screen style={{ backgroundColor: colors.bgSoft }}>
+        <Card style={{ alignItems: "center", paddingVertical: 28 }}>
+          <View style={s.tgDoira}><Ionicons name="paper-plane" size={30} color="#fff" /></View>
+          <Text style={[s.h1, { textAlign: "center", marginTop: spacing.md }]}>Avval Telegramni ulang</Text>
+          <Text style={[s.muted, { textAlign: "center", lineHeight: 19 }]}>
+            Sotuvchi bo'lish (Lite / Pro obuna) faqat Telegram ulangan hisob bilan mumkin.
+            Buyurtmalar haqidagi xabarlar sizga ARZON boti orqali bir zumda keladi, raqamingiz esa tasdiqlanadi.
+          </Text>
+          <View style={{ height: spacing.lg }} />
+          {tg.kutilmoqda ? (
+            <View style={{ alignItems: "center", gap: 10 }}>
+              <ActivityIndicator color="#229ED9" />
+              <Text style={s.muted}>Telegram'da «📱 Raqamni ulashish» tugmasini bosing…</Text>
+              <TouchableOpacity onPress={tg.botniOch}><Text style={s.tgLink}>Telegramni qayta ochish</Text></TouchableOpacity>
+              <TouchableOpacity onPress={tg.bekor}><Text style={s.muted}>Bekor qilish</Text></TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity style={s.tgBtn} onPress={tg.boshla} disabled={tg.boshlanmoqda} activeOpacity={0.85}>
+              {tg.boshlanmoqda ? <ActivityIndicator color="#fff" /> : <Ionicons name="paper-plane" size={18} color="#fff" />}
+              <Text style={s.tgBtnText}>Telegramni ulash</Text>
+            </TouchableOpacity>
+          )}
+        </Card>
+      </Screen>
+    );
+  }
   const tarif = tariflar.find((t) => t.id === tarifId) || null;
   const turi = tarif?.turi || "lite";
   const toliq = turi === "pro" || turi === "kafe";
@@ -127,7 +160,7 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
 
       <Card style={{ marginTop: spacing.md }}>
         <Input label="F.I.Sh." value={fish} onChangeText={setFish} placeholder="Familiya Ism Sharif" />
-        <Input label="Telefon" value={tel} onChangeText={setTel} keyboardType="phone-pad" placeholder="+996 ..." />
+        <Input label="Telefon" value={tel} onChangeText={setTel} keyboardType="phone-pad" placeholder="+998 ..." />
         <Input label={turi === "kafe" ? "Kafe nomi" : "Do'kon nomi"} value={dokonNomi} onChangeText={setDokonNomi} />
         <View style={s.imgRow}>
           <ImageField label="Pasport oldi" value={oldi} onChange={setOldi} maxfiy />
@@ -210,4 +243,8 @@ const s = StyleSheet.create({
   qr: { width: 72, height: 72, borderRadius: radius.sm },
   chekBtn: { height: 120, marginTop: 12, borderRadius: radius.md, backgroundColor: colors.secondaryBg, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   chekImg: { width: "100%", height: "100%" },
+  tgDoira: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#229ED9", alignItems: "center", justifyContent: "center" },
+  tgBtn: { alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, backgroundColor: "#229ED9", borderRadius: radius.lg, height: 54 },
+  tgBtnText: { color: "#fff", fontWeight: "900", fontSize: 15 },
+  tgLink: { color: "#229ED9", fontWeight: "800" },
 });

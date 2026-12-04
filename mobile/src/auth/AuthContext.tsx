@@ -16,6 +16,10 @@ export type AuthUser = {
   ism: string | null;
   email: string | null;
   tel: string | null;
+  /** Raqam Telegram orqali tasdiqlangan. */
+  tel_tasdiqlangan?: boolean;
+  google_ulangan?: boolean;
+  apple_ulangan?: boolean;
   telegram_id: number | null;
   telegram_username?: string | null;
   is_kuryer?: boolean;

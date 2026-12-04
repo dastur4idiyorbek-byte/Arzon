@@ -71,6 +71,8 @@ def create_seller_request(
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    if not user.telegram_id:
+        raise HTTPException(403, "Sotuvchi bo'lish uchun avval profilda Telegramni ulang.")
     if payload.dokon_turi not in ("magazin", "kafe"):
         raise HTTPException(400, "dokon_turi magazin yoki kafe bo'lishi kerak.")
     if payload.sorov_turi not in ("yangi", "yangilash", "pro_otish"):
