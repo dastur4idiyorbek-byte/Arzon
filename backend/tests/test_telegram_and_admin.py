@@ -236,3 +236,17 @@ def test_cafe_list_shows_open_state_and_prep_time(client):
     sid, _ = _store(turi="kafe", tarif_turi="kafe", nomi="Kofe House", ochiq=False, tayyorlanish_vaqti=25)
     cafe = {s["id"]: s for s in client.get("/api/stores").json()}[sid]
     assert (cafe["nomi"], cafe["ochiq"], cafe["tayyorlanish_vaqti"]) == ("Kofe House", False, 25)
+
+
+def test_me_shows_photo_and_store_subscription(client):
+    from datetime import datetime, timedelta, timezone
+    seller, seller_id = _tg_user(20)
+    tugash = datetime.now(timezone.utc) + timedelta(days=30)
+    sid, _ = _store(admin_ids=[seller_id], nomi="Zamon", tarif_turi="pro", obuna_muddati_tugashi=tugash)
+    me = client.patch("/api/auth/me", headers=seller, json={"rasm_url": "/api/media/7"}).json()["user"]
+    assert me["rasm_url"] == "/api/media/7"
+    [obuna] = me["obunalar"]
+    assert (obuna["store_id"], obuna["dokon_nomi"], obuna["tarif_turi"]) == (sid, "Zamon", "pro")
+    assert obuna["tugash"].startswith(tugash.date().isoformat())
+    buyer, _ = _tg_user(21)
+    assert client.get("/api/auth/me", headers=buyer).json()["user"]["obunalar"] == []

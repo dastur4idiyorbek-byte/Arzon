@@ -22,6 +22,8 @@ class User(Base):
     tel: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # True — raqamni Telegram o'zi tasdiqlagan (bot orqali "Raqamni ulashish"). Qo'lda o'zgartirilsa — False.
     tel_tasdiqlangan: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Profil rasmi (/api/media dan yuklangan URL).
+    rasm_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     email: Mapped[str | None] = mapped_column(String(255), unique=True, index=True, nullable=True)
     parol_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     google_sub: Mapped[str | None] = mapped_column(String(255), unique=True, index=True, nullable=True)

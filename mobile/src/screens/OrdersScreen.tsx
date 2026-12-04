@@ -15,7 +15,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Badge, Input, PrimaryButton } from "../ui/Form";
 import { pickImage, uploadImage } from "../upload";
 
-const HOLAT: Record<string, { t: string; tone: "ok" | "warn" | "bad" | "info" }> = {
+export const HOLAT: Record<string, { t: string; tone: "ok" | "warn" | "bad" | "info" }> = {
   tolov_kutilmoqda: { t: "💳 To'lov kutilmoqda", tone: "warn" },
   yangi: { t: "🆕 Yangi", tone: "info" },
   tayyorlanmoqda: { t: "📦 Tayyorlanmoqda", tone: "warn" },
@@ -24,7 +24,7 @@ const HOLAT: Record<string, { t: string; tone: "ok" | "warn" | "bad" | "info" }>
   bekor_qilindi: { t: "❌ Bekor qilindi", tone: "bad" },
   mijoz_rad_etdi: { t: "↩️ Mijoz rad etdi", tone: "bad" },
 };
-const TUGAGAN = ["topshirildi", "bekor_qilindi", "mijoz_rad_etdi"];
+export const TUGAGAN = ["topshirildi", "bekor_qilindi", "mijoz_rad_etdi"];
 
 function tolovTuri(o: Order): string {
   if (o.tolov_turi) return o.tolov_turi;

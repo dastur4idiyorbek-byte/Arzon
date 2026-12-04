@@ -1,69 +1,101 @@
 /**
- * Profil.
- *   Yuqorida — avatar, ism, telefon (Telegram tasdiqlagan bo'lsa ✓), ARZON ID; tahrirlash.
- *   «Ulangan hisoblar» — Telegram (ulash tugmasi), email, Google. Telegram sotuvchi bo'lish uchun shart.
- *   Menyu — buyurtmalar, sotuvchi bo'lish, rol panellari, qoidalar; chiqish.
- * Backend: GET/PATCH /api/auth/me, POST /api/auth/telegram/link/start (+ /poll).
+ * Profil (ro'yxatdan o'tgandan keyin).
+ *   Tepada o'ngda ☰ — Sozlamalar (profilni tahrirlash, ulangan hisoblar, til, tungi rejim,
+ *   foydalanish shartlari, ilova haqida, chiqish). Sahifa qisqa bo'lishi uchun hammasi o'sha yerda.
+ *   Asosiy kartochka: chapda profil rasmi (bosilsa almashtiriladi), o'ngda ism-familiya va
+ *   ARZON ID (nusxa olish). Sotuvchi bo'lsa — obuna (Lite/Pro) va KUNLIK teskari sanoq.
+ *   Uning ostida — ingichka «Buyurtmalarim» kartochkasi (faol buyurtmalar va oxirgi holat).
+ * Backend: GET/PATCH /api/auth/me, GET /api/orders.
  */
-import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Share, Alert, ScrollView, ActivityIndicator } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Image, ActivityIndicator } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
 import { api, xatoMatni } from "../api";
 import { colors, radius, spacing, font, tracking, border, shadow } from "../theme";
-import { useAuth } from "../auth/AuthContext";
-import { useTelegramAuth } from "../auth/useTelegramAuth";
-import { Input, PrimaryButton } from "../ui/Form";
+import { useAuth, Obuna } from "../auth/AuthContext";
+import { PrimaryButton } from "../ui/Form";
 import { bosHarflar } from "../ui/StoreLogo";
+import { Toast } from "../ui/ProductGrid";
+import { toliqUrl } from "../types";
+import { pickImage, uploadImage } from "../upload";
+import { HOLAT, TUGAGAN } from "./OrdersScreen";
 
-const TG = "#229ED9";
 type Ikon = keyof typeof Ionicons.glyphMap;
+type OrderLite = { id: number; holat: string };
+const KUN_MS = 24 * 60 * 60 * 1000;
 
-function Qator({ icon, rang, label, izoh, onPress, oxiri }: {
-  icon: Ikon; rang?: string; label: string; izoh?: string; onPress?: () => void; oxiri?: React.ReactNode;
-}) {
-  const r = rang || colors.text;
-  const ichi = (
-    <View style={s.qator}>
-      <View style={[s.qatorIkon, { backgroundColor: r + "14" }]}><Ionicons name={icon} size={19} color={r} /></View>
-      <View style={{ flex: 1 }}>
-        <Text style={s.qatorText}>{label}</Text>
-        {!!izoh && <Text style={s.qatorIzoh} numberOfLines={2}>{izoh}</Text>}
+/** Necha kun qoldi (soat ko'rsatilmaydi): bugun tugasa ham 1 kun deb hisoblanadi; o'tgan bo'lsa 0. */
+export function qolganKun(tugash: string | null, hozir = Date.now()): number | null {
+  if (!tugash) return null;
+  const ms = new Date(tugash).getTime() - hozir;
+  return ms <= 0 ? 0 : Math.ceil(ms / KUN_MS);
+}
+
+const TARIF: Record<string, { nom: string; fon: string; rang: string }> = {
+  pro: { nom: "PRO", fon: colors.brand, rang: "#fff" },
+  lite: { nom: "LITE", fon: colors.secondaryBg, rang: colors.text },
+  kafe: { nom: "KAFE", fon: colors.storeSoft, rang: colors.store },
+};
+
+function ObunaQator({ o, hozir }: { o: Obuna; hozir: number }) {
+  const kun = qolganKun(o.tugash, hozir);
+  const t = TARIF[o.tarif_turi] || TARIF.lite;
+  const tugagan = kun === 0;
+  const oz = kun != null && kun > 0 && kun <= 3;
+  return (
+    <View style={s.obuna}>
+      <View style={{ flex: 1, gap: 4 }}>
+        <View style={[s.tarif, { backgroundColor: t.fon }]}><Text style={[s.tarifText, { color: t.rang }]}>{t.nom} obuna</Text></View>
+        <Text style={s.obunaDokon} numberOfLines={1}>{o.dokon_nomi}</Text>
       </View>
-      {oxiri ?? (onPress ? <Ionicons name="chevron-forward" size={18} color={colors.textFaint} /> : null)}
+      {kun == null ? (
+        <Text style={s.muddatsiz}>Muddatsiz</Text>
+      ) : tugagan ? (
+        <View style={s.kunQuti}><Text style={[s.kunIzoh, { color: colors.sale }]}>Muddati{"\n"}tugagan</Text></View>
+      ) : (
+        <View style={s.kunQuti}>
+          <Text style={[s.kun, oz && { color: colors.sale }]}>{kun}</Text>
+          <Text style={[s.kunIzoh, oz && { color: colors.sale }]}>kun{"\n"}qoldi</Text>
+        </View>
+      )}
     </View>
   );
-  return onPress ? <TouchableOpacity onPress={onPress} activeOpacity={0.6}>{ichi}</TouchableOpacity> : ichi;
 }
 
-const Chiziq = () => <View style={s.chiziq} />;
-
-/** "+998901234567" -> "+998 90 123 45 67" (boshqa formatlar o'zgarmaydi). */
-function telKorinish(tel: string): string {
-  const m = tel.replace(/\s+/g, "").match(/^\+998(\d{2})(\d{3})(\d{2})(\d{2})$/);
-  return m ? `+998 ${m[1]} ${m[2]} ${m[3]} ${m[4]}` : tel;
-}
-
-function Holat({ ok, text }: { ok: boolean; text: string }) {
+function IngichkaKarta({ icon, rang, label, izoh, onPress }: { icon: Ikon; rang: string; label: string; izoh?: string; onPress: () => void }) {
   return (
-    <View style={[s.holat, { backgroundColor: ok ? colors.storeSoft : colors.secondaryBg }]}>
-      {ok && <Ionicons name="checkmark-circle" size={12} color={colors.store} />}
-      <Text style={[s.holatText, { color: ok ? colors.store : colors.textMuted }]}>{text}</Text>
-    </View>
+    <TouchableOpacity style={s.ingichka} onPress={onPress} activeOpacity={0.7}>
+      <View style={[s.ingIkon, { backgroundColor: rang + "14" }]}><Ionicons name={icon} size={18} color={rang} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.ingText}>{label}</Text>
+        {!!izoh && <Text style={s.ingIzoh} numberOfLines={1}>{izoh}</Text>}
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+    </TouchableOpacity>
   );
 }
 
 export default function ProfileScreen({ navigation }: any) {
-  const { user, roles, signOut, refresh } = useAuth();
-  const [ism, setIsm] = useState("");
-  const [tel, setTel] = useState("");
-  const [tahrir, setTahrir] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const tg = useTelegramAuth("ulash", () => Alert.alert("✅ Telegram ulandi", "Endi raqamingiz tasdiqlangan va sotuvchi bo'lishingiz mumkin."));
+  const { user, roles, refresh } = useAuth();
+  const [orders, setOrders] = useState<OrderLite[] | null>(null);
+  const [rasmBusy, setRasmBusy] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [hozir, setHozir] = useState(Date.now());
 
+  // Ekranga qaytilganda: buyurtmalar va kunlik sanoq yangilanadi.
+  useFocusEffect(useCallback(() => {
+    if (!user) return;
+    setHozir(Date.now());
+    api<OrderLite[]>("/api/orders").then((r) => setOrders(r.ok && Array.isArray(r.data) ? r.data : []));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]));
+  // Ekran ochiq tursa ham kun almashganda sanoq kamaysin.
   useEffect(() => {
-    setIsm(user?.ism || "");
-    setTel(user?.tel || "");
-  }, [user?.ism, user?.tel]);
+    const t = setInterval(() => setHozir(Date.now()), 60 * 60 * 1000);
+    return () => clearInterval(t);
+  }, []);
 
   const tepa = (
     <View style={s.top}>
@@ -71,6 +103,11 @@ export default function ProfileScreen({ navigation }: any) {
         <Text style={s.logo}>ARZON</Text>
         <Text style={s.shior}>Profil</Text>
       </View>
+      {!!user && (
+        <TouchableOpacity style={s.menuBtn} onPress={() => navigation.navigate("Settings")} hitSlop={6}>
+          <Ionicons name="menu" size={24} color={colors.text} />
+        </TouchableOpacity>
+      )}
     </View>
   );
 
@@ -82,123 +119,87 @@ export default function ProfileScreen({ navigation }: any) {
           <View style={[s.karta, { alignItems: "center", paddingVertical: 32 }]}>
             <View style={s.avatarBosh}><Ionicons name="person" size={34} color={colors.textFaint} /></View>
             <Text style={[s.ism, { marginTop: spacing.md }]}>Profilga kiring</Text>
-            <Text style={s.mehmonIzoh}>Buyurtma berish, sotuvchi bo'lish va profilni boshqarish uchun hisobingizga kiring.</Text>
-            <View style={{ height: 16, alignSelf: "stretch" }} />
+            <Text style={s.mehmonIzoh}>Buyurtma berish va uning holatini kuzatish uchun hisobingizga kiring.</Text>
+            <View style={{ height: 16 }} />
             <View style={{ alignSelf: "stretch" }}>
               <PrimaryButton label="Kirish / Ro'yxatdan o'tish" onPress={() => navigation.navigate("Login")} />
             </View>
-          </View>
-          <View style={s.karta}>
-            <Qator icon="document-text-outline" rang={colors.textMuted} label="Foydalanish qoidalari" onPress={() => navigation.navigate("Rules")} />
           </View>
         </ScrollView>
       </View>
     );
   }
 
-  async function saqla() {
-    setBusy(true);
-    const { ok, status, data } = await api("/api/auth/me", { method: "PATCH", body: { ism: ism.trim(), tel: tel.trim() } });
-    setBusy(false);
-    if (ok) { await refresh(); setTahrir(false); Alert.alert("✅ Saqlandi", "Profil yangilandi."); }
-    else Alert.alert("Saqlanmadi", xatoMatni(status, data));
+  async function rasmAlmashtir() {
+    const a = await pickImage(false, true);
+    if (!a) return;
+    setRasmBusy(true);
+    const url = await uploadImage(a);
+    if (!url) { setRasmBusy(false); return Alert.alert("Yuklanmadi", "Rasmni yuklab bo'lmadi. Qayta urinib ko'ring."); }
+    const r = await api("/api/auth/me", { method: "PATCH", body: { rasm_url: url } });
+    if (r.ok) await refresh(); else Alert.alert("Saqlanmadi", xatoMatni(r.status, r.data));
+    setRasmBusy(false);
   }
 
-  function chiqish() {
-    Alert.alert("Chiqish", "Hisobingizdan chiqmoqchimisiz?", [
-      { text: "Yo'q", style: "cancel" },
-      { text: "Chiqish", style: "destructive", onPress: signOut },
-    ]);
+  async function idNusxa() {
+    await Clipboard.setStringAsync(String(user!.id));
+    setToast("ID nusxalandi");
+    setTimeout(() => setToast(null), 1500);
   }
 
-  const arzonId = `#${user.id}`;
+  const rasm = toliqUrl(user.rasm_url);
+  const obunalar = user.obunalar || [];
+  const faol = (orders || []).filter((o) => !TUGAGAN.includes(o.holat));
+  const oxirgi = orders && orders[0];
+  const buyurtmaIzoh = orders == null ? "Yuklanmoqda…"
+    : faol.length > 0 ? `${faol.length} ta faol · ${(HOLAT[faol[0].holat]?.t || faol[0].holat)}`
+    : oxirgi ? `Oxirgisi: ${HOLAT[oxirgi.holat]?.t || oxirgi.holat}`
+    : "Hali buyurtma yo'q";
   const o = (n: string) => () => navigation.navigate(n);
-  const telegramUlangan = !!user.telegram_id;
-  const telOzgardi = tel.trim() !== (user.tel || "");
 
   return (
     <View style={s.container}>
       {tepa}
-      <ScrollView contentContainerStyle={s.ichi} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={s.ichi}>
         {/* Asosiy kartochka */}
         <View style={s.karta}>
           <View style={s.boshQator}>
-            <View style={s.avatar}><Text style={s.avatarText}>{bosHarflar(user.ism || user.email || "A")}</Text></View>
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text style={s.ism} numberOfLines={2}>{user.ism || user.email || "Foydalanuvchi"}</Text>
-              {user.tel
-                ? <View style={s.telQator}>
-                    <Text style={s.tel}>{telKorinish(user.tel)}</Text>
-                    <Holat ok={!!user.tel_tasdiqlangan} text={user.tel_tasdiqlangan ? "Tasdiqlangan" : "Tasdiqlanmagan"} />
-                  </View>
-                : <Text style={s.telYoq}>Telefon raqami kiritilmagan</Text>}
-            </View>
-            <TouchableOpacity style={s.tahrirBtn} onPress={() => setTahrir((v) => !v)} hitSlop={6}>
-              <Ionicons name={tahrir ? "close" : "create-outline"} size={19} color={colors.text} />
+            <TouchableOpacity onPress={rasmAlmashtir} activeOpacity={0.8} disabled={rasmBusy}>
+              <View style={s.avatar}>
+                {rasm ? <Image source={{ uri: rasm }} style={s.avatarRasm} />
+                  : <Text style={s.avatarText}>{bosHarflar(user.ism || user.email || "A")}</Text>}
+                {rasmBusy && <View style={s.avatarBand}><ActivityIndicator color="#fff" /></View>}
+              </View>
+              <View style={s.kamera}><Ionicons name="camera" size={12} color="#fff" /></View>
             </TouchableOpacity>
+            <View style={{ flex: 1, gap: 6 }}>
+              <Text style={s.ism} numberOfLines={2}>{user.ism || user.email || "Foydalanuvchi"}</Text>
+              <TouchableOpacity style={s.id} onPress={idNusxa} activeOpacity={0.6} hitSlop={6}>
+                <Text style={s.idText}>ID {user.id}</Text>
+                <Ionicons name="copy-outline" size={13} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
           </View>
-          <TouchableOpacity style={s.idBox} activeOpacity={0.7}
-            onPress={() => Share.share({ message: `Mening ARZON ID raqamim: ${arzonId}` })}>
-            <Text style={s.idLabel}>ARZON ID</Text>
-            <Text style={s.idValue}>{arzonId}</Text>
-            <Ionicons name="share-social-outline" size={18} color={colors.brand} />
-          </TouchableOpacity>
-
-          {tahrir && (
-            <View style={s.tahrir}>
-              <Input label="Ism" value={ism} onChangeText={setIsm} placeholder="Ismingiz" />
-              <Input label="Telefon" value={tel} onChangeText={setTel} placeholder="+998 90 123 45 67" keyboardType="phone-pad" />
-              {user.tel_tasdiqlangan && telOzgardi && (
-                <Text style={s.ogohlantirish}>Raqamni qo'lda o'zgartirsangiz, u tasdiqlanmagan bo'lib qoladi.</Text>
-              )}
-              <PrimaryButton label="Saqlash" onPress={saqla} busy={busy} />
+          {obunalar.length > 0 && (
+            <View style={s.obunalar}>
+              {obunalar.map((ob) => <ObunaQator key={ob.store_id} o={ob} hozir={hozir} />)}
             </View>
           )}
         </View>
 
-        {/* Ulangan hisoblar */}
-        <Text style={s.bolim}>Ulangan hisoblar</Text>
-        <View style={s.karta}>
-          <Qator icon="paper-plane" rang={TG} label="Telegram"
-            izoh={telegramUlangan
-              ? (user.telegram_username ? `@${user.telegram_username}` : "Ulangan")
-              : tg.kutilmoqda ? "Telegram'da «📱 Raqamni ulashish» tugmasini bosing" : "Sotuvchi bo'lish uchun shart · raqamni tasdiqlaydi"}
-            oxiri={telegramUlangan ? <Holat ok text="Ulangan" />
-              : tg.kutilmoqda
-                ? <View style={s.kutish}>
-                    <ActivityIndicator size="small" color={TG} />
-                    <TouchableOpacity onPress={tg.bekor} hitSlop={8}><Text style={s.bekor}>Bekor</Text></TouchableOpacity>
-                  </View>
-                : <TouchableOpacity style={s.ulashBtn} onPress={tg.boshla} disabled={tg.boshlanmoqda}>
-                    {tg.boshlanmoqda ? <ActivityIndicator size="small" color="#fff" /> : <Text style={s.ulashText}>Ulash</Text>}
-                  </TouchableOpacity>} />
-          <Chiziq />
-          <Qator icon="mail-outline" rang={colors.info} label="Email" izoh={user.email || "Ulanmagan"}
-            oxiri={user.email ? <Holat ok text="Ulangan" /> : null} />
-          <Chiziq />
-          <Qator icon="logo-google" rang={colors.sale} label="Google" izoh={user.google_ulangan ? "Ulangan" : "Ulanmagan"}
-            oxiri={user.google_ulangan ? <Holat ok text="Ulangan" /> : null} />
-        </View>
+        {/* Buyurtmalar — ingichka kartochka */}
+        <IngichkaKarta icon="cube-outline" rang={colors.brand} label="Buyurtmalarim" izoh={buyurtmaIzoh} onPress={o("Buyurtmalar")} />
 
-        {/* Menyu */}
-        <Text style={s.bolim}>Mening ARZON'im</Text>
-        <View style={s.karta}>
-          <Qator icon="cube-outline" rang={colors.brand} label="Buyurtmalarim" onPress={o("Buyurtmalar")} />
-          <Chiziq />
-          <Qator icon="storefront-outline" rang={colors.store} label="Sotuvchi bo'lish"
-            izoh={telegramUlangan ? "Lite yoki Pro obuna bilan do'kon oching" : "Avval Telegramni ulang"} onPress={o("BecomeSeller")} />
-          {roles.includes("admin") && (<><Chiziq /><Qator icon="construct-outline" rang={colors.store} label="Do'kon paneli" onPress={o("AdminHome")} /></>)}
-          {roles.includes("kuryer") && (<><Chiziq /><Qator icon="bicycle-outline" rang={colors.info} label="Kuryer paneli" onPress={o("KuryerHome")} /></>)}
-          {roles.includes("super_admin") && (<><Chiziq /><Qator icon="shield-checkmark-outline" rang={colors.sale} label="Super-admin paneli" onPress={o("SuperAdminHome")} /></>)}
-          <Chiziq />
-          <Qator icon="document-text-outline" rang={colors.textMuted} label="Foydalanish qoidalari" onPress={o("Rules")} />
-        </View>
+        {/* Rol panellari */}
+        {roles.includes("admin") && <IngichkaKarta icon="construct-outline" rang={colors.store} label="Do'kon paneli" onPress={o("AdminHome")} />}
+        {roles.includes("kuryer") && <IngichkaKarta icon="bicycle-outline" rang={colors.info} label="Kuryer paneli" onPress={o("KuryerHome")} />}
+        {roles.includes("super_admin") && <IngichkaKarta icon="shield-checkmark-outline" rang={colors.sale} label="Super-admin paneli" onPress={o("SuperAdminHome")} />}
 
-        <TouchableOpacity onPress={chiqish} style={s.chiqish} activeOpacity={0.7}>
-          <Ionicons name="log-out-outline" size={18} color={colors.sale} />
-          <Text style={s.chiqishText}>Chiqish</Text>
-        </TouchableOpacity>
+        {/* Sotuvchi bo'lish — joyi keyin kelishiladi */}
+        <IngichkaKarta icon="storefront-outline" rang={colors.store} label="Sotuvchi bo'lish"
+          izoh={user.telegram_id ? "Lite yoki Pro obuna bilan do'kon oching" : "Avval Telegramni ulang"} onPress={o("BecomeSeller")} />
       </ScrollView>
+      <Toast text={toast} />
     </View>
   );
 }
@@ -206,44 +207,40 @@ export default function ProfileScreen({ navigation }: any) {
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bgSoft },
   top: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md, backgroundColor: colors.bg,
     borderBottomWidth: 1, borderBottomColor: colors.lineSoft,
   },
   logo: { fontSize: font.h1, fontWeight: "900", color: colors.brand, letterSpacing: tracking.wide },
   shior: { fontSize: font.tiny, fontWeight: "700", color: colors.textFaint, letterSpacing: 1.2, textTransform: "uppercase", marginTop: -2 },
-  ichi: { padding: spacing.lg, paddingBottom: 48 },
+  menuBtn: { width: 44, height: 44, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.secondaryBg },
+  ichi: { padding: spacing.lg, paddingBottom: 48, gap: spacing.md },
 
-  karta: { backgroundColor: colors.bg, borderRadius: 22, padding: spacing.lg, marginBottom: spacing.md, ...border.hair, ...shadow.sm },
-  boshQator: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center" },
-  avatarText: { color: colors.brand, fontWeight: "900", fontSize: 22 },
+  karta: { backgroundColor: colors.bg, borderRadius: 24, padding: spacing.lg, ...border.hair, ...shadow.sm },
+  boshQator: { flexDirection: "row", alignItems: "center", gap: spacing.lg },
+  avatar: { width: 76, height: 76, borderRadius: 38, backgroundColor: colors.brandSoft, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  avatarRasm: { width: 76, height: 76 },
+  avatarText: { color: colors.brand, fontWeight: "900", fontSize: 26 },
+  avatarBand: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.35)", alignItems: "center", justifyContent: "center" },
+  kamera: { position: "absolute", right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: colors.text, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: colors.bg },
   avatarBosh: { width: 72, height: 72, borderRadius: 36, backgroundColor: colors.secondaryBg, alignItems: "center", justifyContent: "center" },
-  ism: { fontSize: font.h2 + 2, fontWeight: "900", color: colors.text, letterSpacing: tracking.h2 },
+  ism: { fontSize: font.h1 - 2, fontWeight: "900", color: colors.text, letterSpacing: tracking.h1 },
   mehmonIzoh: { color: colors.textMuted, fontSize: font.small, textAlign: "center", marginTop: 6, lineHeight: 18 },
-  telQator: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
-  tel: { fontSize: font.body, color: colors.text, fontWeight: "700" },
-  telYoq: { fontSize: font.small, color: colors.textFaint },
-  tahrirBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.secondaryBg, alignItems: "center", justifyContent: "center", alignSelf: "flex-start" },
-  idBox: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: spacing.lg, backgroundColor: colors.brandSoft, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 10 },
-  idLabel: { color: colors.textMuted, fontWeight: "800", fontSize: font.tiny, letterSpacing: 0.8 },
-  idValue: { flex: 1, color: colors.brandDark, fontWeight: "900", fontSize: font.h3 },
-  tahrir: { marginTop: spacing.lg, paddingTop: spacing.lg, borderTopWidth: 1, borderTopColor: colors.lineSoft },
-  ogohlantirish: { color: colors.warn, fontSize: font.small, fontWeight: "600", marginTop: -4, marginBottom: spacing.md },
+  id: { flexDirection: "row", alignItems: "center", gap: 5, alignSelf: "flex-start", backgroundColor: colors.secondaryBg, paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.pill },
+  idText: { fontSize: font.small, fontWeight: "800", color: colors.textMuted, letterSpacing: 0.3 },
 
-  holat: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 8, height: 22, borderRadius: radius.pill },
-  holatText: { fontSize: 10.5, fontWeight: "800" },
+  obunalar: { marginTop: spacing.lg, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.lineSoft, gap: spacing.md },
+  obuna: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  tarif: { alignSelf: "flex-start", paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill },
+  tarifText: { fontSize: 10.5, fontWeight: "900", letterSpacing: 0.6 },
+  obunaDokon: { fontSize: font.body, fontWeight: "800", color: colors.text },
+  kunQuti: { flexDirection: "row", alignItems: "center", gap: 6 },
+  kun: { fontSize: 30, fontWeight: "900", color: colors.text, letterSpacing: tracking.hero },
+  kunIzoh: { fontSize: font.tiny, fontWeight: "800", color: colors.textMuted, lineHeight: 13 },
+  muddatsiz: { fontSize: font.small, fontWeight: "800", color: colors.textMuted },
 
-  bolim: { fontSize: font.small, fontWeight: "800", color: colors.textMuted, letterSpacing: 0.6, textTransform: "uppercase", marginTop: spacing.sm, marginBottom: spacing.sm, marginLeft: 4 },
-  qator: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6 },
-  qatorIkon: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
-  qatorText: { color: colors.text, fontWeight: "800", fontSize: font.body },
-  qatorIzoh: { color: colors.textMuted, fontSize: font.small, marginTop: 1 },
-  chiziq: { height: 1, backgroundColor: colors.lineSoft, marginVertical: 8, marginLeft: 50 },
-  ulashBtn: { backgroundColor: TG, borderRadius: radius.pill, paddingHorizontal: 16, height: 32, minWidth: 70, alignItems: "center", justifyContent: "center" },
-  ulashText: { color: "#fff", fontWeight: "900", fontSize: font.small },
-  kutish: { flexDirection: "row", alignItems: "center", gap: 10 },
-  bekor: { color: colors.textMuted, fontWeight: "800", fontSize: font.small },
-
-  chiqish: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, padding: 16, marginTop: spacing.sm, backgroundColor: colors.bg, borderRadius: 22, ...border.hair },
-  chiqishText: { color: colors.sale, fontWeight: "900" },
+  ingichka: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.bg, borderRadius: radius.xl, paddingHorizontal: spacing.md, paddingVertical: 10, ...border.hair },
+  ingIkon: { width: 36, height: 36, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  ingText: { color: colors.text, fontWeight: "800", fontSize: font.body },
+  ingIzoh: { color: colors.textMuted, fontSize: font.small, marginTop: 1 },
 });
