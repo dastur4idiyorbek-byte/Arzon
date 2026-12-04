@@ -184,3 +184,9 @@ def test_store_logotip_is_saved_and_listed(client):
     listed = {s["id"]: s for s in client.get("/api/stores").json()}
     assert listed[sid]["logotip"] == "/media/logotip.png"
     assert lite_sid not in listed  # katalog tepasida faqat Pro magazinlar
+
+
+def test_cafe_list_shows_open_state_and_prep_time(client):
+    sid, _ = _store(turi="kafe", tarif_turi="kafe", nomi="Kofe House", ochiq=False, tayyorlanish_vaqti=25)
+    cafe = {s["id"]: s for s in client.get("/api/stores").json()}[sid]
+    assert (cafe["nomi"], cafe["ochiq"], cafe["tayyorlanish_vaqti"]) == ("Kofe House", False, 25)

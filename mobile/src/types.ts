@@ -81,13 +81,14 @@ export type StoreLite = {
   lokatsiya_lat?: number | null;
   lokatsiya_lng?: number | null;
   sotish_toxtatilgan?: boolean;
+  /** Kafe uchun: o'rtacha tayyorlanish vaqti (daqiqa). */
+  tayyorlanish_vaqti?: number | null;
 };
 
 export type StoreDetail = StoreLite & {
   boshqaruvchi_ismi?: string | null;
   tel?: string | null;
   ish_vaqti?: string | null;
-  tayyorlanish_vaqti?: number | null;
   yetkazish_rejimi?: string;
   kuryer_narxi?: number;
 };

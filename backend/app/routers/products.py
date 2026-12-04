@@ -42,6 +42,7 @@ def list_stores(db: Session = Depends(get_db)):
     )).all()
     return [{"id": s.id, "nomi": s.nomi, "turi": s.turi, "tarif_turi": s.tarif_turi,
              "logo": s.logo, "logotip": s.logotip, "ochiq": s.ochiq, "manzil": s.manzil,
+             "tayyorlanish_vaqti": s.tayyorlanish_vaqti,
              "lokatsiya_lat": float(s.lokatsiya_lat) if s.lokatsiya_lat is not None else None,
              "lokatsiya_lng": float(s.lokatsiya_lng) if s.lokatsiya_lng is not None else None,
              "sotish_toxtatilgan": s.holat == "vaqtincha_toxtatilgan"} for s in stores]

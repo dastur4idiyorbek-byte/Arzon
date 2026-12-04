@@ -91,7 +91,7 @@ export default function StoreScreen({ route, navigation }: any) {
       <TouchableOpacity style={s.doiraBtn} onPress={() => navigation.goBack()} hitSlop={6}>
         <Ionicons name="chevron-back" size={22} color={colors.text} />
       </TouchableOpacity>
-      <Text style={s.topTitle} numberOfLines={1}>{kafe ? "Kafe" : "Magazin"}</Text>
+      <Text style={s.topTitle} numberOfLines={1}>{kafe ? "Oshxona" : "Magazin"}</Text>
       <TouchableOpacity style={s.doiraBtn} onPress={() => navigation.navigate("Savat")} hitSlop={6}>
         <Ionicons name="bag-outline" size={20} color={colors.brand} />
         {count > 0 && <View style={s.badge}><Text style={s.badgeText}>{count}</Text></View>}
@@ -135,7 +135,7 @@ export default function StoreScreen({ route, navigation }: any) {
           <View style={s.malumot}>
             {!!store.boshqaruvchi_ismi && <Qator icon="person-outline">{store.boshqaruvchi_ismi}</Qator>}
             {!!store.ish_vaqti && <Qator icon="time-outline">{store.ish_vaqti}</Qator>}
-            {kafe && !!store.tayyorlanish_vaqti && <Qator icon="hourglass-outline">Tayyorlanish: ~{store.tayyorlanish_vaqti} daq</Qator>}
+            {kafe && !!store.tayyorlanish_vaqti && <Qator icon="hourglass-outline">~{store.tayyorlanish_vaqti} daqiqada tayyor</Qator>}
             {!!store.manzil && (
               <Qator icon="location-outline" onPress={xarita ? () => openUrl(xarita) : undefined}
                 link={xarita ? "Xaritada ochish" : undefined}>{store.manzil}</Qator>
