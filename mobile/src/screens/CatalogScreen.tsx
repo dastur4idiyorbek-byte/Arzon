@@ -20,9 +20,9 @@ import { ProductGrid, SortTartib, saralash, Toast } from "../ui/ProductGrid";
 import { DokonLogotip, DokonRasmi } from "../ui/StoreLogo";
 
 const HAMMASI = "__hammasi__";
-const KARTA_ENI = 152;
-const RASM_BOYI = 116;
-const LOGO = 46;
+const KARTA_ENI = 112;
+const RASM_BOYI = 76;
+const LOGO = 32;
 
 /** Katalog tepasidagi bitta magazin kartochkasi. */
 function MagazinKarta({ st, soni, onPress }: { st: StoreLite; soni: number; onPress: () => void }) {
@@ -34,10 +34,7 @@ function MagazinKarta({ st, soni, onPress }: { st: StoreLite; soni: number; onPr
       )}
       <DokonLogotip uri={st.logotip} nomi={st.nomi} size={LOGO} style={s.kartaLogo} />
       <View style={s.kartaInfo}>
-        <View style={s.nomQator}>
-          <Text style={s.kartaNom} numberOfLines={1}>{st.nomi}</Text>
-          <Ionicons name="checkmark-circle" size={14} color={colors.store} />
-        </View>
+        <Text style={s.kartaNom} numberOfLines={2}>{st.nomi}</Text>
         <Text style={s.kartaIzoh} numberOfLines={1}>
           {soni > 0 ? `${soni} ta tovar` : "Tez orada tovarlar"}
         </Text>
@@ -94,8 +91,7 @@ export default function CatalogScreen({ navigation }: any) {
         <View style={s.blok}>
           <View style={s.sarlavhaQator}>
             <View style={{ flex: 1 }}>
-              <Text style={s.sarlavha}>Magazinlar</Text>
-              <Text style={s.izoh}>Magazinni tanlang va ichidan xarid qiling</Text>
+              <Text style={s.sarlavhaKichik}>Magazinlar</Text>
             </View>
             <View style={s.soniPill}><Text style={s.soniText}>{proStores.length}</Text></View>
           </View>
@@ -180,25 +176,25 @@ const s = StyleSheet.create({
   badge: { position: "absolute", top: 1, right: 1, minWidth: 19, height: 19, borderRadius: 10, backgroundColor: colors.sale, alignItems: "center", justifyContent: "center", paddingHorizontal: 5, borderWidth: 2, borderColor: colors.bg },
   badgeText: { color: "#fff", fontSize: 10, fontWeight: "800" },
 
-  blok: { backgroundColor: colors.bg, paddingTop: spacing.lg, borderBottomLeftRadius: 28, borderBottomRightRadius: 28, ...shadow.sm },
+  blok: { backgroundColor: colors.bg, paddingTop: spacing.md, borderBottomLeftRadius: 28, borderBottomRightRadius: 28, ...shadow.sm },
   sarlavhaQator: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingHorizontal: spacing.lg },
+  sarlavhaKichik: { fontSize: font.h3, fontWeight: "900", color: colors.text, letterSpacing: tracking.h2 },
   sarlavha: { fontSize: font.h2, fontWeight: "900", color: colors.text, letterSpacing: tracking.h2 },
   izoh: { fontSize: font.small, color: colors.textMuted, marginTop: 2 },
-  soniPill: { minWidth: 32, height: 26, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: colors.storeSoft, alignItems: "center", justifyContent: "center" },
+  soniPill: { minWidth: 28, height: 22, paddingHorizontal: 8, borderRadius: radius.pill, backgroundColor: colors.storeSoft, alignItems: "center", justifyContent: "center" },
   soniText: { color: colors.store, fontWeight: "900", fontSize: font.small },
 
-  kartaQator: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl, gap: spacing.md },
-  karta: { width: KARTA_ENI, backgroundColor: colors.bg, borderRadius: radius.xl, ...border.hair, ...shadow.md },
-  kartaRasm: { width: KARTA_ENI - 2, height: RASM_BOYI, borderTopLeftRadius: radius.xl - 1, borderTopRightRadius: radius.xl - 1 },
-  kartaLogo: { position: "absolute", left: 10, top: RASM_BOYI - LOGO / 2 },
-  toxtagan: { position: "absolute", top: 8, right: 8, backgroundColor: "rgba(15,17,21,0.72)", paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill },
-  toxtaganText: { color: "#fff", fontSize: 10, fontWeight: "800" },
-  kartaInfo: { paddingHorizontal: 12, paddingTop: LOGO / 2 + 6, paddingBottom: 12, gap: 2 },
-  nomQator: { flexDirection: "row", alignItems: "center", gap: 4 },
-  kartaNom: { flexShrink: 1, fontSize: font.body, fontWeight: "800", color: colors.text },
+  kartaQator: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.lg, gap: 10 },
+  karta: { width: KARTA_ENI, backgroundColor: colors.bg, borderRadius: radius.lg, ...border.hair, ...shadow.sm },
+  kartaRasm: { width: KARTA_ENI - 2, height: RASM_BOYI, borderTopLeftRadius: radius.lg - 1, borderTopRightRadius: radius.lg - 1 },
+  kartaLogo: { position: "absolute", left: 8, top: RASM_BOYI - LOGO / 2 },
+  toxtagan: { position: "absolute", top: 6, right: 6, backgroundColor: "rgba(15,17,21,0.72)", paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.pill },
+  toxtaganText: { color: "#fff", fontSize: 9, fontWeight: "800" },
+  kartaInfo: { paddingHorizontal: 9, paddingTop: LOGO / 2 + 4, paddingBottom: 9, gap: 1 },
+  kartaNom: { fontSize: font.small + 1, lineHeight: 16, fontWeight: "800", color: colors.text },
   kartaIzoh: { fontSize: font.tiny, color: colors.textMuted, fontWeight: "600" },
 
-  tovarBosh: { paddingTop: spacing.xl, gap: spacing.md },
+  tovarBosh: { paddingTop: spacing.lg, gap: spacing.md },
   saralash: { flexDirection: "row", alignItems: "center", gap: 4, height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.bg, ...border.hair },
   saralashOn: { backgroundColor: colors.text, borderColor: colors.text },
   saralashText: { color: colors.textMuted, fontWeight: "800", fontSize: font.small },

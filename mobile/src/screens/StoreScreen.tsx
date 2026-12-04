@@ -39,9 +39,9 @@ function Qator({ icon, children, onPress, link }: {
   return onPress ? <TouchableOpacity onPress={onPress} activeOpacity={0.6}>{ichi}</TouchableOpacity> : ichi;
 }
 
-function Yorliq({ text, tone, icon }: { text: string; tone: "ok" | "bad" | "warn" | "pro"; icon?: Ikon }) {
+function Yorliq({ text, tone, icon }: { text: string; tone: "ok" | "bad" | "warn"; icon?: Ikon }) {
   const rang = { ok: [colors.storeSoft, colors.store], bad: [colors.saleSoft, colors.sale],
-    warn: [colors.goldSoft, colors.warn], pro: [colors.storeSoft, colors.store] }[tone];
+    warn: [colors.goldSoft, colors.warn] }[tone];
   return (
     <View style={[s.yorliq, { backgroundColor: rang[0] }]}>
       {icon && <Ionicons name={icon} size={11} color={rang[1]} />}
@@ -111,26 +111,28 @@ export default function StoreScreen({ route, navigation }: any) {
 
   const xarita = googleMapsUrl(store.lokatsiya_lat, store.lokatsiya_lng, store.manzil);
   // Rasm o'lchami ekran eniga moslashadi: kichik telefonda ham o'ng ustunga joy qolsin.
-  const rasm = Math.round(Math.min(144, Math.max(104, width * 0.32)));
+  const rasm = Math.round(Math.min(150, Math.max(112, width * 0.35)));
   const logo = Math.round(rasm * 0.38);
 
   const header = (
     <View>
       <View style={s.kartochka}>
         <View style={s.yuqori}>
-          <View style={{ width: rasm, height: rasm }}>
-            <DokonRasmi uri={store.logo} kafe={kafe} ikonka={40} style={[s.rasm, { width: rasm, height: rasm }]} />
-            <DokonLogotip uri={store.logotip} nomi={store.nomi} size={logo} halqa={3}
-              style={[s.logo, { right: -logo / 4, bottom: -logo / 4 }]} />
+          <View style={{ width: rasm }}>
+            <View style={{ width: rasm, height: rasm }}>
+              <DokonRasmi uri={store.logo} kafe={kafe} ikonka={40} style={[s.rasm, { width: rasm, height: rasm }]} />
+              <DokonLogotip uri={store.logotip} nomi={store.nomi} size={logo} halqa={3}
+                style={[s.logo, { right: -logo / 4, bottom: -logo / 4 }]} />
+            </View>
+            <Text style={[s.nom, { marginTop: logo / 4 + spacing.sm }]} numberOfLines={3}>{store.nomi}</Text>
+            {(kafe || store.sotish_toxtatilgan) && (
+              <View style={s.yorliqlar}>
+                {kafe && <Yorliq text={store.ochiq === false ? "Yopiq" : "Ochiq"} tone={store.ochiq === false ? "bad" : "ok"} icon="ellipse" />}
+                {store.sotish_toxtatilgan && <Yorliq text="Sotish to'xtatilgan" tone="warn" />}
+              </View>
+            )}
           </View>
           <View style={s.malumot}>
-            <Text style={s.nom} numberOfLines={3}>{store.nomi}</Text>
-            <View style={s.yorliqlar}>
-              {kafe
-                ? <Yorliq text={store.ochiq === false ? "Yopiq" : "Ochiq"} tone={store.ochiq === false ? "bad" : "ok"} icon="ellipse" />
-                : store.tarif_turi === "pro" && <Yorliq text="Pro magazin" tone="pro" icon="checkmark-circle" />}
-              {store.sotish_toxtatilgan && <Yorliq text="Sotish to'xtatilgan" tone="warn" />}
-            </View>
             {!!store.boshqaruvchi_ismi && <Qator icon="person-outline">{store.boshqaruvchi_ismi}</Qator>}
             {!!store.ish_vaqti && <Qator icon="time-outline">{store.ish_vaqti}</Qator>}
             {kafe && !!store.tayyorlanish_vaqti && <Qator icon="hourglass-outline">Tayyorlanish: ~{store.tayyorlanish_vaqti} daq</Qator>}
@@ -190,12 +192,12 @@ const s = StyleSheet.create({
     marginHorizontal: spacing.lg, marginTop: spacing.sm, padding: spacing.lg,
     backgroundColor: colors.bg, borderRadius: 24, ...border.hair, ...shadow.md,
   },
-  yuqori: { flexDirection: "row", gap: spacing.lg + 2 },
+  yuqori: { flexDirection: "row", gap: spacing.lg + 4 },
   rasm: { borderRadius: radius.xl, ...border.hair },
   logo: { position: "absolute" },
-  malumot: { flex: 1, gap: 7 },
-  nom: { fontSize: font.h2 + 2, fontWeight: "900", color: colors.text, letterSpacing: tracking.h2, lineHeight: 24 },
-  yorliqlar: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  malumot: { flex: 1, gap: 9, paddingTop: 2 },
+  nom: { fontSize: 22, fontWeight: "900", color: colors.text, letterSpacing: tracking.h1, lineHeight: 26 },
+  yorliqlar: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 6 },
   yorliq: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, height: 22, borderRadius: radius.pill },
   yorliqText: { fontSize: 10.5, fontWeight: "800" },
   qator: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
