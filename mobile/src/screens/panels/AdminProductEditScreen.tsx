@@ -21,6 +21,7 @@ export default function AdminProductEditScreen({ route, navigation }: any) {
   const [olcham, setOlcham] = useState(product?.olcham || "");
   const [rang, setRang] = useState(product?.rang || "");
   const [tavsif, setTavsif] = useState(product?.tavsif || "");
+  const [kategoriya, setKategoriya] = useState(product?.kategoriya || "");
   // Ko'p rasm: birinchisi asosiy (kartochkada ko'rinadi), qolganlari karuselda.
   const [suratlar, setSuratlar] = useState<string[]>(() => {
     const b = product?.rasm_url ? [product.rasm_url] : [];
@@ -88,6 +89,7 @@ export default function AdminProductEditScreen({ route, navigation }: any) {
       olcham: olcham.trim() || null,
       rang: rang.trim() || null,
       tavsif: tavsif.trim() || null,
+      kategoriya: kategoriya.trim() || null,
       rasm_url: suratlar[0] || null,
       rasm_urls: suratlar.length ? suratlar : null,
       rasm_nisbati: nisbat,
@@ -115,6 +117,9 @@ export default function AdminProductEditScreen({ route, navigation }: any) {
       <Label t="Nomi *" />
       <TextInput style={styles.in} value={nomi} onChangeText={setNomi} placeholder="Masalan: Ko'ylak" />
 
+      <Label t="Kategoriya" />
+      <TextInput style={styles.in} value={kategoriya} onChangeText={setKategoriya} placeholder="Masalan: Kiyim, Elektronika" />
+
       <Label t="Narxi (som) *" />
       <TextInput style={styles.in} value={narxi} onChangeText={setNarxi} keyboardType="numeric" placeholder="0" />
 
@@ -123,11 +128,11 @@ export default function AdminProductEditScreen({ route, navigation }: any) {
 
       <View style={styles.two}>
         <View style={{ flex: 1 }}>
-          <Label t="O'lcham" />
+          <Label t="O'lchamlar (vergul bilan)" />
           <TextInput style={styles.in} value={olcham} onChangeText={setOlcham} placeholder="S,M,L" />
         </View>
         <View style={{ flex: 1 }}>
-          <Label t="Rang" />
+          <Label t="Ranglar (vergul bilan)" />
           <TextInput style={styles.in} value={rang} onChangeText={setRang} placeholder="qora,oq" />
         </View>
       </View>

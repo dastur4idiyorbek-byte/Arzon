@@ -16,7 +16,7 @@ import { SkeletonCatalog } from "../ui/Skeleton";
 import { Press } from "../ui/Press";
 import { Product, StoreLite } from "../types";
 import { useCart } from "../cart/CartContext";
-import { ProductGrid, SortTartib, saralash, Toast } from "../ui/ProductGrid";
+import { ProductGrid, SortTartib, saralash, Toast, TARTIB_NOMI, KEYINGI_TARTIB } from "../ui/ProductGrid";
 import { DokonLogotip, DokonRasmi } from "../ui/StoreLogo";
 
 const HAMMASI = "__hammasi__";
@@ -112,11 +112,9 @@ export default function CatalogScreen({ navigation }: any) {
             <Text style={s.izoh}>Hamma magazinlardan bir joyda</Text>
           </View>
           <TouchableOpacity style={[s.saralash, tartib !== "none" && s.saralashOn]} hitSlop={8}
-            onPress={() => setTartib((t) => (t === "none" ? "asc" : t === "asc" ? "desc" : "none"))}>
-            <Ionicons name="swap-vertical" size={14} color={tartib !== "none" ? "#fff" : colors.textMuted} />
-            <Text style={[s.saralashText, tartib !== "none" && { color: "#fff" }]}>
-              {tartib === "asc" ? "Arzon" : tartib === "desc" ? "Qimmat" : "Narx"}
-            </Text>
+            onPress={() => setTartib((t) => KEYINGI_TARTIB[t])}>
+            <Ionicons name={tartib === "reyting" ? "star" : "swap-vertical"} size={14} color={tartib !== "none" ? "#fff" : colors.textMuted} />
+            <Text style={[s.saralashText, tartib !== "none" && { color: "#fff" }]}>{TARTIB_NOMI[tartib]}</Text>
           </TouchableOpacity>
         </View>
         <View style={s.searchWrap}>

@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import (ObunaTarif, PickupPoint, PlatformaTolovUsuli, Product, PromoCode, Store, User, YetkazishHudud,
-                      _as_aware, _now)
+                      _as_aware, _now, skidka_faol, sotuv_narxi)
+from ..services.catalog import reytinglar, sotilganlar, tavsiya_bali
 from ..security import get_current_user
 
 router = APIRouter(prefix="/api", tags=["catalog"])
@@ -14,24 +15,41 @@ router = APIRouter(prefix="/api", tags=["catalog"])
 
 @router.get("/products")
 def list_products(db: Session = Depends(get_db)):
-    products = db.scalars(select(Product)).all()
+    """Katalog: «Tavsiya» tartibida (services/catalog.py — qaysi tovar birinchi ko'rinadi)."""
+    hozir = _now()
+    stores = {s.id: s for s in db.scalars(select(Store).where(Store.holat.in_(("faol", "vaqtincha_toxtatilgan")))).all()}
+    reyting = reytinglar(db)
+    sotilgan = sotilganlar(db)
     result = []
-    for product in products:
-        store = db.get(Store, product.store_id)
-        if store is None or store.holat not in ("faol", "vaqtincha_toxtatilgan"):
-            continue
-        result.append({
-            "id": product.id, "store_id": product.store_id, "store_nomi": store.nomi,
-            "nomi": product.nomi, "narxi": float(product.narxi),
-            "sotuv_narxi": float(product.yakuniy_narx or product.narxi),
-            "kategoriya": product.kategoriya, "holat_turi": product.holat_turi,
-            "holat_izohi": product.holat_izohi, "porsiya": product.porsiya,
-            "tayyorlanish_daq": product.tayyorlanish_daq, "stop_list": product.stop_list,
-            "rasm_url": product.rasm_url, "rasm_urls": product.rasm_urls or [],
-            "tavsif": product.tavsif, "miqdor": product.miqdor,
-            "sotish_toxtatilgan": store.holat == "vaqtincha_toxtatilgan",
-        })
+    for product in db.scalars(select(Product).where(Product.store_id.in_(list(stores) or [0]))).all():
+        store = stores[product.store_id]
+        out = product_out(product, store, reyting.get(product.id), sotilgan.get(product.id, 0), hozir)
+        out["_ball"] = tavsiya_bali(product, store, reyting.get(product.id), sotilgan.get(product.id, 0), hozir)
+        result.append(out)
+    result.sort(key=lambda x: (-x["_ball"], -x["id"]))
+    for x in result:
+        x.pop("_ball")
     return result
+
+
+def product_out(product: Product, store: Store, reyting: tuple[float, int] | None, sotilgan: int, hozir=None) -> dict:
+    faol = skidka_faol(product, hozir)
+    ortacha, soni = reyting or (None, 0)
+    return {
+        "id": product.id, "store_id": product.store_id, "store_nomi": store.nomi,
+        "nomi": product.nomi, "narxi": float(product.narxi),
+        "sotuv_narxi": sotuv_narxi(product, hozir),
+        "skidka_foizi": product.skidka_foizi if faol else 0,
+        "skidka_muddati": _as_aware(product.skidka_muddati).isoformat() if faol and product.skidka_muddati else None,
+        "olcham": product.olcham, "rang": product.rang, "rasm_nisbati": product.rasm_nisbati,
+        "kategoriya": product.kategoriya, "holat_turi": product.holat_turi,
+        "holat_izohi": product.holat_izohi, "porsiya": product.porsiya,
+        "tayyorlanish_daq": product.tayyorlanish_daq, "stop_list": product.stop_list,
+        "rasm_url": product.rasm_url, "rasm_urls": product.rasm_urls or [],
+        "tavsif": product.tavsif, "miqdor": product.miqdor,
+        "reyting": ortacha, "sharhlar_soni": soni, "sotilgan": sotilgan,
+        "sotish_toxtatilgan": store.holat == "vaqtincha_toxtatilgan",
+    }
 
 
 @router.get("/stores")

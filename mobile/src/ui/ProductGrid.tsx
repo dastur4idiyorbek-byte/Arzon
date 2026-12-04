@@ -8,11 +8,19 @@ import { Press } from "./Press";
 import { ChegirmaTaymer } from "./Glass";
 import { Product, effPrice, rasmUrl, holatBelgisi, sotibBolmaydi } from "../types";
 import { Badge } from "./Form";
+import { ReytingQator } from "./Stars";
 
-export type SortTartib = "none" | "asc" | "desc";
+/** "none" — serverning «Tavsiya» tartibi (reyting, sotilgani, chegirma, yangiligi bo'yicha). */
+export type SortTartib = "none" | "reyting" | "asc" | "desc";
+export const TARTIB_NOMI: Record<SortTartib, string> = { none: "Tavsiya", reyting: "Reyting", asc: "Arzon", desc: "Qimmat" };
+export const KEYINGI_TARTIB: Record<SortTartib, SortTartib> = { none: "reyting", reyting: "asc", asc: "desc", desc: "none" };
 
 export function saralash(list: Product[], t: SortTartib): Product[] {
   if (t === "none") return list;
+  if (t === "reyting") {
+    return [...list].sort((a, b) =>
+      (b.reyting ?? 0) - (a.reyting ?? 0) || (b.sharhlar_soni ?? 0) - (a.sharhlar_soni ?? 0));
+  }
   return [...list].sort((a, b) => (t === "asc" ? effPrice(a) - effPrice(b) : effPrice(b) - effPrice(a)));
 }
 
@@ -39,6 +47,7 @@ function Card({ p, kafe, kafeOchiq, onOpen, onAdd }: {
       <View style={s.info}>
         {!!p.store_nomi && <Text style={s.store} numberOfLines={1}>{p.store_nomi}</Text>}
         <Text style={s.name} numberOfLines={2}>{p.nomi}</Text>
+        <ReytingQator reyting={p.reyting} soni={p.sharhlar_soni} sotilgan={p.sotilgan} />
         {holat && <Badge text={holat.text} tone={holat.tone} />}
         {kafe && (
           <Text style={s.meta} numberOfLines={1}>
