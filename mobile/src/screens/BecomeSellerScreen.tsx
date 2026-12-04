@@ -12,7 +12,7 @@
  * Backend: GET /api/tariflar, GET /api/platform/tolov-usullari, GET /api/super-admin/seller-requests/mine,
  *          POST /api/super-admin/seller-requests, POST /api/super-admin/seller-requests/{id}/chek.
  */
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, Alert, Image, ActivityIndicator, ScrollView } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
@@ -25,11 +25,11 @@ import { TolovUsuli, toliqUrl } from "../types";
 import { Loader } from "./panels/PanelUI";
 import { Input, ImageField, PrimaryButton, Badge } from "../ui/Form";
 import { DokonLogotip } from "../ui/StoreLogo";
+import TarifTanlash, { Tarif } from "./TarifTanlash";
 import { pickImage, uploadImage, uploadChek, Picked } from "../upload";
 import { joriyJoy } from "../location";
 
 const TG = "#229ED9";
-type Tarif = { id: number; turi: string; nomi: string; mahsulot_limiti: number | null; oylik_narx: number; tavsif?: string | null };
 type Sorov = { id: number; sorov_turi: string; tarif_turi: string; dokon_nomi: string; holat: string; chek_rasm_url: string | null };
 type Qadam = "tanlash" | "shaxs" | "pasport" | "selfi" | "dokon" | "rasmlar" | "tolov" | "yuborildi";
 
@@ -99,7 +99,9 @@ function RasmJoy({ label, value, onChange, kamera = false, katta = false }: {
 
 export default function BecomeSellerScreen({ route, navigation }: any) {
   const { user } = useAuth();
-  const sorovTuri: string = route?.params?.sorov_turi || "yangi";
+  // Do'kon panelidan kelinsa (yangilash / pro_otish) — parametrda; aks holda tarif sahifasida tanlanadi.
+  const parSorov: string | undefined = route?.params?.sorov_turi;
+  const [sorovTuri, setSorovTuri] = useState<string>(parSorov || "yangi");
   const tg = useTelegramAuth("ulash");
   const [tariflar, setTariflar] = useState<Tarif[]>([]);
   const [usullar, setUsullar] = useState<TolovUsuli[]>([]);
@@ -133,18 +135,19 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
       api<TolovUsuli[]>("/api/platform/tolov-usullari"),
       api<Sorov[]>("/api/super-admin/seller-requests/mine"),
     ]);
-    const list = t.ok && Array.isArray(t.data) ? t.data : [];
+    // Tarif turi har doim kichik harf bilan («Pro» → «pro»).
+    const list = (t.ok && Array.isArray(t.data) ? t.data : []).map((x) => ({ ...x, turi: String(x.turi || "").trim().toLowerCase() }));
     setTariflar(list);
     setUsullar(u.ok && Array.isArray(u.data) ? u.data : []);
     setMine(m.ok && Array.isArray(m.data) ? m.data : []);
     // Do'kon panelidan kelinsa tarif oldindan tanlangan bo'ladi — tanlash sahifasi o'tkazib yuboriladi.
     const want = route?.params?.tarif_turi as string | undefined;
-    if (sorovTuri !== "yangi" && want) {
-      const t0 = list.find((x) => x.turi === want) || null;
-      if (t0) { setTarif(t0); setQadam((q) => (q === "tanlash" ? qadamlar(t0.turi, sorovTuri)[0] : q)); }
+    if (parSorov && parSorov !== "yangi" && want) {
+      const t0 = list.find((x) => x.turi === want.toLowerCase()) || null;
+      if (t0) { setTarif(t0); setQadam((q) => (q === "tanlash" ? qadamlar(t0.turi, parSorov)[0] : q)); }
     }
     setLoading(false);
-  }, [route?.params?.tarif_turi, sorovTuri]);
+  }, [route?.params?.tarif_turi, parSorov]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
   useEffect(() => {
     if (!user) return;
@@ -161,7 +164,7 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
   function orqaga(): boolean {
     if (qadam === "tanlash" || qadam === "yuborildi") return false;
     if (indeks > 0) setQadam(royxat[indeks - 1]);
-    else if (sorovTuri === "yangi") setQadam("tanlash");
+    else if (!parSorov) setQadam("tanlash");
     else return false;
     return true;
   }
@@ -169,6 +172,12 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
   useEffect(() => navigation.addListener("beforeRemove", (e: any) => {
     if (orqaga()) e.preventDefault();
   }));
+
+  // Do'koni bor sotuvchi uchun bu sahifa — obunani boshqarish.
+  const dokonEgasi = (user?.obunalar?.length || 0) > 0;
+  useLayoutEffect(() => {
+    navigation.setOptions({ title: dokonEgasi ? "💳 Obuna va tariflar" : "🏪 Sotuvchi bo'lish" });
+  }, [navigation, dokonEgasi]);
 
   if (loading) return <Loader />;
 
@@ -221,9 +230,10 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
     if (xato) return Alert.alert("Diqqat", xato);
     if (indeks < royxat.length - 1) setQadam(royxat[indeks + 1]);
   }
-  function tanla(t: Tarif) {
+  function tanla(t: Tarif, st: string) {
+    setSorovTuri(st);
     setTarif(t);
-    setQadam(qadamlar(t.turi, sorovTuri)[0]);
+    setQadam(qadamlar(t.turi, st)[0]);
   }
 
   async function joylashuv() {
@@ -270,55 +280,29 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
 
   // ───────── 0. Tarif tanlash ─────────
   if (qadam === "tanlash") {
-    return (
-      <ScrollView style={s.container} contentContainerStyle={s.ichi}>
-        <Text style={s.katta}>Obunani tanlang</Text>
-        <Text style={[s.izoh, { marginBottom: spacing.lg }]}>Tariflar bir-biridan farq qiladi — o'zingizga mosini tanlang.</Text>
-        {tariflar.length === 0 && <Text style={s.izoh}>Tariflar hozircha yo'q.</Text>}
-        {tariflar.map((t) => {
-          const ko = TARIF_KO[t.turi] || TARIF_KO.lite;
-          const limit = t.mahsulot_limiti == null ? "Cheksiz mahsulot" : `${t.mahsulot_limiti} tagacha mahsulot`;
+    const joriy = (user.obunalar?.[0]?.tarif_turi || "").toLowerCase() || null;
+    const arizalar = mine.length > 0 && (
+      <View style={{ marginTop: spacing.xl }}>
+        <Text style={s.bolim}>Mening arizalarim</Text>
+        {mine.map((m) => {
+          const [text, tone] = HOLAT[m.holat] || [m.holat, "warn" as const];
           return (
-            <View key={t.id} style={[s.karta, t.turi === "pro" && s.proKarta]}>
-              <View style={s.tarifBosh}>
-                <View style={[s.belgi, { backgroundColor: ko.fon }]}><Text style={[s.belgiText, { color: ko.rang }]}>{ko.belgi}</Text></View>
-                <Text style={s.tarifNom} numberOfLines={1}>{t.nomi}</Text>
+            <View key={m.id} style={s.arizaQator}>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={s.arizaNom} numberOfLines={1}>{m.dokon_nomi} · {String(m.tarif_turi).toUpperCase()}</Text>
+                <Badge text={text} tone={tone} />
               </View>
-              <View style={s.narxQator}>
-                <Text style={s.narx}>{money(t.oylik_narx)}</Text>
-                <Text style={s.narxIzoh}>so'm / oy</Text>
-              </View>
-              {[...ko.afzallik, limit].map((a) => (
-                <View key={a} style={s.afzallik}>
-                  <Ionicons name="checkmark-circle" size={16} color={colors.store} />
-                  <Text style={s.afzallikText}>{a}</Text>
-                </View>
-              ))}
-              {!!t.tavsif && <Text style={s.tavsif}>{t.tavsif}</Text>}
-              <View style={{ height: spacing.md }} />
-              <PrimaryButton label={`${ko.belgi} ni tanlash`} onPress={() => tanla(t)} tone={t.turi === "pro" ? "brand" : "store"} />
+              {m.holat === "kutilmoqda" && !m.chek_rasm_url && (
+                <TouchableOpacity onPress={() => chekKeyin(m.id)} style={s.ikkinchiBtn}><Text style={s.ikkinchiText}>🧾 Chek</Text></TouchableOpacity>
+              )}
             </View>
           );
         })}
-
-        {mine.length > 0 && (
-          <View style={{ marginTop: spacing.lg }}>
-            <Text style={s.bolim}>Mening arizalarim</Text>
-            {mine.map((m) => {
-              const [text, tone] = HOLAT[m.holat] || [m.holat, "warn" as const];
-              return (
-                <View key={m.id} style={[s.karta, { gap: 6 }]}>
-                  <Text style={s.tarifNom}>{m.dokon_nomi} · {m.tarif_turi.toUpperCase()}</Text>
-                  <Badge text={text} tone={tone} />
-                  {m.holat === "kutilmoqda" && !m.chek_rasm_url && (
-                    <TouchableOpacity onPress={() => chekKeyin(m.id)} style={s.ikkinchiBtn}><Text style={s.ikkinchiText}>🧾 Chek yuklash</Text></TouchableOpacity>
-                  )}
-                </View>
-              );
-            })}
-          </View>
-        )}
-      </ScrollView>
+      </View>
+    );
+    return (
+      <TarifTanlash tariflar={tariflar} joriy={joriy} kutilmoqda={mine.some((m) => m.holat === "kutilmoqda")}
+        onTanla={tanla} pastki={arizalar} />
     );
   }
 
@@ -490,6 +474,8 @@ const s = StyleSheet.create({
   katta: { fontSize: font.h1, fontWeight: "900", color: colors.text, letterSpacing: tracking.h1, marginBottom: 6 },
   sarlavha: { fontSize: font.h2, fontWeight: "900", color: colors.text },
   izoh: { color: colors.textMuted, fontSize: font.small },
+  arizaQator: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.bg, borderRadius: 18, padding: spacing.md, marginBottom: spacing.sm, ...border.hair },
+  arizaNom: { fontWeight: "800", color: colors.text, fontSize: font.body },
   bolim: { fontSize: font.small, fontWeight: "800", color: colors.textMuted, letterSpacing: 0.6, textTransform: "uppercase", marginBottom: spacing.sm, marginLeft: 4 },
   bolimKichik: { fontSize: font.body, fontWeight: "900", color: colors.text, marginBottom: spacing.sm },
 

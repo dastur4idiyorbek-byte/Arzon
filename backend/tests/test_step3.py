@@ -214,3 +214,16 @@ def test_decision_sends_telegram_welcome_and_panel_counts(client, monkeypatch):
     rid2 = _seller_request(client, other, dokon_nomi="Rad").json()["id"]
     client.post(f"/api/super-admin/seller-requests/{rid2}/decision", headers=boss, json={"holat": "rad_etildi"})
     assert sent[-1][0] == 307 and "rad etildi" in sent[-1][1]
+
+
+def test_tariff_type_is_normalized(client, monkeypatch):
+    from backend.app.database import _normalize_data
+    from backend.app.models import ObunaTarif
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777, "Boss")
+    assert client.post("/api/super-admin/tariffs", headers=boss, json={"turi": " Pro ", "nomi": "Pro", "oylik_narx": 5}).status_code == 200
+    assert client.post("/api/super-admin/tariffs", headers=boss, json={"turi": "gold", "nomi": "X"}).status_code == 422
+    with SessionLocal() as db:
+        db.add(ObunaTarif(turi="LITE", nomi="Eski", oylik_narx=1)); db.commit()
+    _normalize_data()
+    assert sorted(t["turi"] for t in client.get("/api/tariflar").json()) == ["lite", "pro"]
