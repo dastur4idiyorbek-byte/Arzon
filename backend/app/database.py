@@ -44,7 +44,17 @@ def _auto_migrate() -> None:
                     conn.execute(text(f"ALTER TABLE {table.name} ADD COLUMN {column.name} {sql_type}"))
 
 
+def _normalize_data() -> None:
+    """Eski yozuvlardagi tarif turini kichik harfga keltirish («Pro» → «pro»)."""
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE obuna_tariflari SET turi = lower(trim(turi)) WHERE turi <> lower(trim(turi))"))
+        conn.execute(text("UPDATE stores SET tarif_turi = lower(trim(tarif_turi)) WHERE tarif_turi <> lower(trim(tarif_turi))"))
+        conn.execute(text("UPDATE sotuvchi_sorovlari SET tarif_turi = lower(trim(tarif_turi)) "
+                          "WHERE tarif_turi <> lower(trim(tarif_turi))"))
+
+
 def init_db() -> None:
     from . import models  # noqa: F401
     Base.metadata.create_all(bind=engine)
     _auto_migrate()
+    _normalize_data()

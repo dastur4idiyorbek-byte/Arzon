@@ -1,7 +1,7 @@
 """Unified super-admin router."""
 from datetime import timedelta
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,19 @@ from .complaints import complaint_out
 router = APIRouter(prefix="/api/super-admin", tags=["super-admin"])
 
 
+TARIF_TURLARI = ("lite", "pro", "kafe")
+
+
+def _tarif_turi(value: str | None) -> str | None:
+    """«Pro», « PRO » → «pro». Ilova tarifni turi bo'yicha ajratadi, katta-kichik harf farq qilmasin."""
+    if value is None:
+        return None
+    value = value.strip().lower()
+    if value not in TARIF_TURLARI:
+        raise ValueError("turi lite, pro yoki kafe bo'lishi kerak")
+    return value
+
+
 class TarifBody(BaseModel):
     turi: str
     nomi: str
@@ -24,6 +37,8 @@ class TarifBody(BaseModel):
     oylik_narx: float = 0
     faol: bool = True
     tavsif: str | None = Field(default=None, max_length=1000)
+
+    _turi = field_validator("turi")(_tarif_turi)
 
 
 class SellerRequestBody(BaseModel):
@@ -83,6 +98,7 @@ def create_seller_request(
         raise HTTPException(400, "dokon_turi magazin yoki kafe bo'lishi kerak.")
     if payload.sorov_turi not in ("yangi", "yangilash", "pro_otish"):
         raise HTTPException(400, "Noto'g'ri sorov_turi.")
+    payload.tarif_turi = (payload.tarif_turi or "").strip().lower()
     if payload.tarif_turi not in ("lite", "pro", "kafe"):
         raise HTTPException(400, "tarif_turi lite, pro yoki kafe bo'lishi kerak.")
     if (payload.dokon_turi == "kafe") != (payload.tarif_turi == "kafe"):
@@ -335,11 +351,14 @@ def upload_seller_receipt(request_id: int, chek: UploadFile = File(...), db: Ses
 
 # ---------- tariffs ----------
 class TarifPatch(BaseModel):
+    turi: str | None = None
     nomi: str | None = None
     mahsulot_limiti: int | None = None
     oylik_narx: float | None = None
     faol: bool | None = None
     tavsif: str | None = Field(default=None, max_length=1000)
+
+    _turi = field_validator("turi")(_tarif_turi)
 
 
 @router.patch("/tariffs/{tarif_id}")

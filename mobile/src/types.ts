@@ -20,6 +20,11 @@ export type Product = {
   rasm_nisbati?: string | null;
   /** Omborda qolgan dona (null = cheksiz). */
   miqdor?: number | null;
+  /** O'rtacha baho (1–5), fikr bo'lmasa null. */
+  reyting?: number | null;
+  sharhlar_soni?: number;
+  /** Nechta dona sotilgan (bekor qilinganlarsiz). */
+  sotilgan?: number;
   kategoriya?: string | null;
   /** "yangi" | "bu" | "kamchilik" */
   holat_turi?: string | null;

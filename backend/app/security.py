@@ -26,6 +26,16 @@ def get_current_user(
     return user
 
 
+def get_optional_user(
+    authorization: str = Header(default=""), db: Session = Depends(get_db)
+) -> User | None:
+    """Kirgan bo'lsa foydalanuvchi, aks holda None (mehmonlar uchun ochiq sahifalar)."""
+    from .services.auth import decode_token
+    token = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
+    user_id = decode_token(token) if token else None
+    return db.get(User, user_id) if user_id is not None else None
+
+
 from .services.auth import has_courier_role, is_super_admin  # noqa: E402,F401
 
 

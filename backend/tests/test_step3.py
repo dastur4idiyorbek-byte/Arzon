@@ -214,3 +214,66 @@ def test_decision_sends_telegram_welcome_and_panel_counts(client, monkeypatch):
     rid2 = _seller_request(client, other, dokon_nomi="Rad").json()["id"]
     client.post(f"/api/super-admin/seller-requests/{rid2}/decision", headers=boss, json={"holat": "rad_etildi"})
     assert sent[-1][0] == 307 and "rad etildi" in sent[-1][1]
+
+
+def test_tariff_type_is_normalized(client, monkeypatch):
+    from backend.app.database import _normalize_data
+    from backend.app.models import ObunaTarif
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777, "Boss")
+    assert client.post("/api/super-admin/tariffs", headers=boss, json={"turi": " Pro ", "nomi": "Pro", "oylik_narx": 5}).status_code == 200
+    assert client.post("/api/super-admin/tariffs", headers=boss, json={"turi": "gold", "nomi": "X"}).status_code == 422
+    with SessionLocal() as db:
+        db.add(ObunaTarif(turi="LITE", nomi="Eski", oylik_narx=1)); db.commit()
+    _normalize_data()
+    assert sorted(t["turi"] for t in client.get("/api/tariflar").json()) == ["lite", "pro"]
+
+
+def test_catalog_returns_discount_sizes_and_expired_discount_falls_back(client):
+    sid, pid = _store()
+    with SessionLocal() as db:
+        p = db.get(Product, pid)
+        p.skidka_foizi, p.yakuniy_narx, p.olcham, p.rang = 20, 80, "S,M,L", "qora,oq"
+        p.skidka_muddati = datetime.now(timezone.utc) + timedelta(days=3)
+        old = Product(store_id=sid, nomi="Eski", narxi=100, skidka_foizi=50, yakuniy_narx=50,
+                      skidka_muddati=datetime.now(timezone.utc) - timedelta(hours=1))
+        db.add(old); db.commit(); old_id = old.id
+    items = {x["id"]: x for x in client.get("/api/products").json()}
+    a = items[pid]
+    assert (a["sotuv_narxi"], a["skidka_foizi"], a["olcham"], a["rang"]) == (80, 20, "S,M,L", "qora,oq")
+    assert a["skidka_muddati"] and a["sharhlar_soni"] == 0 and a["reyting"] is None
+    b = items[old_id]
+    assert (b["sotuv_narxi"], b["skidka_foizi"], b["skidka_muddati"]) == (100, 0, None)
+    # muddati o'tgan chegirma checkout'da ham qo'llanmaydi
+    headers, _ = _register(client, "exp@example.test")
+    o = client.post("/api/checkout", headers=headers, json={"items": [{"product_id": old_id, "soni": 1}],
+                                                            "yetkazish_turi": "pickup"}).json()["buyurtmalar"][0]
+    assert o["jami_narx"] == 100
+
+
+def test_reviews_require_login_one_per_user_and_affect_order(client):
+    sid, pid = _store()
+    with SessionLocal() as db:
+        other = Product(store_id=sid, nomi="Q", narxi=100); db.add(other); db.commit(); other_id = other.id
+    assert client.post(f"/api/products/{pid}/sharhlar", json={"baho": 5}).status_code == 401
+    a, _ = _tg_user(401, "Ali Valiyev")
+    b, _ = _tg_user(402, "Vali")
+    assert client.post(f"/api/products/{pid}/sharhlar", headers=a, json={"baho": 6}).status_code == 422
+    client.post(f"/api/products/{pid}/sharhlar", headers=a, json={"baho": 3, "matn": "o'rtacha"})
+    client.post(f"/api/products/{pid}/sharhlar", headers=a, json={"baho": 5, "matn": "zo'r"})  # yangilanadi
+    client.post(f"/api/products/{pid}/sharhlar", headers=b, json={"baho": 4})
+    r = client.get(f"/api/products/{pid}/sharhlar", headers=a).json()
+    assert (r["ortacha"], r["soni"], r["taqsimot"]["5"]) == (4.5, 2, 1)
+    assert r["mening"]["matn"] == "zo'r" and {x["ism"] for x in r["sharhlar"]} == {"Ali V.", "Vali"}
+    guest = client.get(f"/api/products/{pid}/sharhlar").json()
+    assert guest["mening"] is None and not any(x["meniki"] for x in guest["sharhlar"])
+    # bahosi yaxshi tovar «Tavsiya» tartibida tepada
+    ids = [x["id"] for x in client.get("/api/products").json()]
+    assert ids.index(pid) < ids.index(other_id)
+    assert client.delete(f"/api/products/{pid}/sharhlar", headers=b).json()["ochirildi"]
+
+
+def test_seller_cannot_review_own_product(client):
+    seller, uid = _tg_user(403)
+    sid, pid = _store(admin_ids=[uid])
+    assert client.post(f"/api/products/{pid}/sharhlar", headers=seller, json={"baho": 5}).status_code == 403

@@ -143,7 +143,35 @@ class Product(Base):
     yakuniy_narx: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
     skidka_muddati: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     miqdor: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    yaratilgan_vaqt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=_now, nullable=True)
     store: Mapped["Store"] = relationship(back_populates="products")
+
+
+def skidka_faol(product: "Product", hozir: datetime | None = None) -> bool:
+    """Chegirma hozir amal qiladimi: foiz bor va muddati (bo'lsa) hali o'tmagan."""
+    if not product.skidka_foizi or product.skidka_foizi <= 0:
+        return False
+    muddat = _as_aware(product.skidka_muddati)
+    return muddat is None or muddat > (hozir or _now())
+
+
+def sotuv_narxi(product: "Product", hozir: datetime | None = None) -> float:
+    """Xaridor to'laydigan narx. Chegirma muddati o'tgan bo'lsa — asl narx (kunlik tozalashni kutmasdan)."""
+    if skidka_faol(product, hozir) and product.yakuniy_narx is not None:
+        return float(product.yakuniy_narx)
+    return float(product.narxi)
+
+
+class Sharh(Base):
+    """Tovar haqida fikr: faqat ro'yxatdan o'tgan foydalanuvchi, bitta tovarga bitta fikr (tahrirlanadi)."""
+    __tablename__ = "tovar_sharhlari"
+    __table_args__ = (UniqueConstraint("product_id", "user_id", name="uq_sharh_tovar_user"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    baho: Mapped[int] = mapped_column(Integer)
+    matn: Mapped[str | None] = mapped_column(Text, nullable=True)
+    yaratilgan_vaqt: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 class Order(Base):

@@ -267,7 +267,7 @@ function Tariflar() {
     };
     setBusy(true);
     const ok = forma.id
-      ? await qil(`/api/super-admin/tariffs/${forma.id}`, "PATCH", { nomi: body.nomi, mahsulot_limiti: body.mahsulot_limiti, oylik_narx: body.oylik_narx, faol: body.faol, tavsif: body.tavsif })
+      ? await qil(`/api/super-admin/tariffs/${forma.id}`, "PATCH", { turi: body.turi, nomi: body.nomi, mahsulot_limiti: body.mahsulot_limiti, oylik_narx: body.oylik_narx, faol: body.faol, tavsif: body.tavsif })
       : await qil("/api/super-admin/tariffs", "POST", body);
     setBusy(false);
     if (ok) { setForma(null); reload(); }
@@ -291,14 +291,14 @@ function Tariflar() {
             <Text style={s.muted}>{money(t.oylik_narx)} so'm/oy · limit: {t.mahsulot_limiti ?? "∞"}{t.faol ? "" : " · o'chiq"}</Text>
             {!!t.tavsif && <Text style={s.muted} numberOfLines={2}>📝 {t.tavsif}</Text>}
           </View>
-          <TouchableOpacity onPress={() => setForma({ id: t.id, turi: t.turi, nomi: t.nomi, limit: t.mahsulot_limiti != null ? String(t.mahsulot_limiti) : "", narx: String(t.oylik_narx), faol: t.faol, tavsif: t.tavsif || "" })} hitSlop={8}><Text style={s.link}>Tahrir</Text></TouchableOpacity>
+          <TouchableOpacity onPress={() => setForma({ id: t.id, turi: String(t.turi).toLowerCase(), nomi: t.nomi, limit: t.mahsulot_limiti != null ? String(t.mahsulot_limiti) : "", narx: String(t.oylik_narx), faol: t.faol, tavsif: t.tavsif || "" })} hitSlop={8}><Text style={s.link}>Tahrir</Text></TouchableOpacity>
           <TouchableOpacity onPress={() => ochir(t)} hitSlop={8} style={{ marginLeft: 12 }}><Text style={s.del}>×</Text></TouchableOpacity>
         </View>
       ))}
       {forma ? (
         <Card>
           <Text style={s.h3}>{forma.id ? "Tarifni tahrirlash" : "Yangi tarif"}</Text>
-          {!forma.id && <Chips value={forma.turi} onChange={(k) => setForma({ ...forma, turi: k })} items={[{ key: "lite", label: "Lite" }, { key: "pro", label: "Pro" }, { key: "kafe", label: "Kafe" }]} />}
+          {<Chips value={String(forma.turi).toLowerCase()} onChange={(k) => setForma({ ...forma, turi: k })} items={[{ key: "lite", label: "Lite" }, { key: "pro", label: "Pro" }, { key: "kafe", label: "Kafe" }]} />}
           <Input label="Nomi" value={forma.nomi} onChangeText={(v) => setForma({ ...forma, nomi: v })} />
           <Input label="Mahsulot limiti (bo'sh = cheksiz)" value={forma.limit} onChangeText={(v) => setForma({ ...forma, limit: v })} keyboardType="number-pad" />
           <Input label="Oylik narx" value={forma.narx} onChangeText={(v) => setForma({ ...forma, narx: v })} keyboardType="numeric" />

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from .. import ai
 from ..database import get_db
-from ..models import (Order, Product, Store, PickupPoint, PromoCode, User, Media, YetkazishHudud,
+from ..models import (sotuv_narxi, Order, Product, Store, PickupPoint, PromoCode, User, Media, YetkazishHudud,
                       PlatformaSozlama, _now, _as_aware)
 from ..security import get_current_user
 
@@ -81,7 +81,7 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db), user: User
         total = _money(0)
         product_json = []
         for product, item in lines:
-            price = _money(product.yakuniy_narx or product.narxi)
+            price = _money(sotuv_narxi(product))
             total += price * item.soni
             product_json.append({"product_id": product.id, "nomi": product.nomi,
                                  "narxi": float(price), "soni": item.soni})

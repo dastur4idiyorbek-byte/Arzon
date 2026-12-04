@@ -4,7 +4,10 @@
  *   • To'liq kenglikdagi rasm, ustida orqaga/ulashish tugmalari (suzuvchi).
  *   • Ma'lumot oppoq kartochkada, rasm ustiga chiqib turadi (qatlamlilik).
  *   • Pastda DOIMIY amal paneli — barmoq uchun qulay (thumb zone).
- *   • O'lcham/rang — tanlanganda aniq belgilangan chiplar.
+ *   • O'lcham/rang — tanlanganda aniq belgilangan chiplar (rangda — rang namunasi).
+ *   • Nom ostida yulduzcha baho va nechta sotilgani; bosilsa «Fikrlar»ga o'tadi.
+ *   • Chegirma: foiz, qancha tejaladi va tugashiga necha kun qolgani.
+ *   • «Xususiyatlar» jadvali va «Fikrlar» (yozish — faqat ro'yxatdan o'tganlar).
  */
 import React, { useState, useRef, useEffect } from "react";
 import {
@@ -18,6 +21,18 @@ import { Glass, ChegirmaTaymer } from "../ui/Glass";
 import { Product, StoreDetail, effPrice, rasmlar, nisbat, holatBelgisi, sotibBolmaydi } from "../types";
 import { Badge } from "../ui/Form";
 import { useCart } from "../cart/CartContext";
+import { Yulduzlar, YULDUZ } from "../ui/Stars";
+import { Sharhlar } from "../ui/Sharhlar";
+
+/** Rang nomi → namunasi (topilmasa namuna ko'rsatilmaydi). */
+const RANGLAR: Record<string, string> = {
+  qora: "#111111", oq: "#FFFFFF", qizil: "#E53935", "ko'k": "#1E63D6", "ko‘k": "#1E63D6", kok: "#1E63D6",
+  yashil: "#2E9E5B", sariq: "#F5C518", kulrang: "#9AA0A6", jigarrang: "#7B4A2A", pushti: "#F48FB1",
+  binafsha: "#7E57C2", "to'q sariq": "#FB8C00", "to‘q sariq": "#FB8C00", havorang: "#64B5F6", bej: "#E8D7B9",
+  "to'q ko'k": "#1A2A6C", kumush: "#C0C0C0", oltin: "#D4AF37",
+  black: "#111111", white: "#FFFFFF", red: "#E53935", blue: "#1E63D6", green: "#2E9E5B", gray: "#9AA0A6", grey: "#9AA0A6",
+};
+const rangKodi = (nom: string) => RANGLAR[nom.trim().toLowerCase()] || null;
 
 const { width: EKRAN } = Dimensions.get("window");
 const parse = (s?: string | null) =>
@@ -31,6 +46,9 @@ export default function ProductScreen({ route, navigation }: any) {
   const [olcham, setOlcham] = useState<string | null>(olchamlar.length === 1 ? olchamlar[0] : null);
   const [rang, setRang] = useState<string | null>(ranglar.length === 1 ? ranglar[0] : null);
   const [toast, setToast] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const [fikrY, setFikrY] = useState(0);
+  const [reyting, setReyting] = useState<{ ortacha: number | null; soni: number }>({ ortacha: p.reyting ?? null, soni: p.sharhlar_soni || 0 });
   const suratlar = rasmlar(p);
   const nisbatSoni = nisbat(p);
   const [joriy, setJoriy] = useState(0);
@@ -75,16 +93,18 @@ export default function ProductScreen({ route, navigation }: any) {
   }
 
   const Chips = ({
-    vals, sel, onSel,
-  }: { vals: string[]; sel: string | null; onSel: (v: string) => void }) => (
+    vals, sel, onSel, rangli,
+  }: { vals: string[]; sel: string | null; onSel: (v: string) => void; rangli?: boolean }) => (
     <View style={styles.chips}>
       {vals.map((v) => {
         const faol = sel === v;
+        const kod = rangli ? rangKodi(v) : null;
         return (
           <TouchableOpacity
             key={v} onPress={() => onSel(v)} activeOpacity={0.8}
-            style={[styles.chip, faol && styles.chipOn]}
+            style={[styles.chip, faol && styles.chipOn, !!kod && { paddingLeft: 10 }]}
           >
+            {!!kod && <View style={[styles.namuna, { backgroundColor: kod }]} />}
             <Text style={[styles.chipText, faol && styles.chipTextOn]}>{v}</Text>
           </TouchableOpacity>
         );
@@ -92,9 +112,20 @@ export default function ProductScreen({ route, navigation }: any) {
     </View>
   );
 
+  const tejash = chegirma ? Math.max(0, p.narxi - sotuv) : 0;
+  const xususiyatlar: [string, string][] = ([
+    ["Kategoriya", p.kategoriya || ""],
+    ["Holati", !kafe && holat ? holat.text.replace(/^\S+\s/, "") : ""],
+    ["O'lchamlar", olchamlar.join(", ")],
+    ["Ranglar", ranglar.join(", ")],
+    ["Porsiya", kafe ? p.porsiya || "" : ""],
+    ["Omborda", p.miqdor == null ? "" : p.miqdor > 0 ? `${p.miqdor} dona` : "Qolmagan"],
+    ["Sotuvchi", p.store_nomi || ""],
+  ] as [string, string][]).filter(([, v]) => !!v);
+
   return (
     <View style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+      <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
         {/* Rasm karuseli — turli nisbatlarni qo'llab-quvvatlaydi */}
         <View style={[styles.imgWrap, { height: EKRAN / nisbatSoni }]}>
           {suratlar.length ? (
@@ -162,6 +193,24 @@ export default function ProductScreen({ route, navigation }: any) {
           )}
           <Text style={styles.name}>{p.nomi}</Text>
 
+          {/* Baho va sotuvlar — bosilsa fikrlarga tushadi */}
+          <TouchableOpacity style={styles.reytingQator} activeOpacity={0.7}
+            onPress={() => scrollRef.current?.scrollTo({ y: fikrY, animated: true })}>
+            {reyting.soni > 0 && reyting.ortacha != null ? (
+              <>
+                <Yulduzlar baho={reyting.ortacha} size={15} />
+                <Text style={styles.reytingSon}>{reyting.ortacha.toFixed(1)}</Text>
+                <Text style={styles.reytingIzoh}>· {reyting.soni} ta fikr</Text>
+              </>
+            ) : (
+              <>
+                <Ionicons name="star-outline" size={15} color={YULDUZ} />
+                <Text style={styles.reytingIzoh}>Hali baho yo'q</Text>
+              </>
+            )}
+            {!!p.sotilgan && <Text style={styles.reytingIzoh}>· {p.sotilgan} ta sotildi</Text>}
+          </TouchableOpacity>
+
           {holat && (
             <View style={{ marginTop: 8, gap: 6 }}>
               <Badge text={holat.text} tone={holat.tone} />
@@ -182,10 +231,14 @@ export default function ProductScreen({ route, navigation }: any) {
             {sotuv < p.narxi && <Text style={styles.old}>{money(p.narxi)} som</Text>}
           </View>
 
-          {/* Chegirma tugashiga qancha qolgani — shoshilish hissi */}
-          {chegirma && !!p.skidka_muddati && (
-            <View style={{ marginTop: 10 }}>
-              <ChegirmaTaymer muddat={p.skidka_muddati} />
+          {/* Chegirma: foiz, tejash va tugashiga qancha qolgani — shoshilish hissi */}
+          {chegirma && (
+            <View style={styles.chegirma}>
+              <View style={styles.chegirmaFoiz}><Text style={styles.chegirmaFoizText}>−{p.skidka_foizi}%</Text></View>
+              <View style={{ flex: 1, gap: 4 }}>
+                {tejash > 0 && <Text style={styles.tejash}>{money(tejash)} som tejaysiz</Text>}
+                {p.skidka_muddati ? <ChegirmaTaymer muddat={p.skidka_muddati} kichik /> : <Text style={styles.tejashIzoh}>Chegirma amalda</Text>}
+              </View>
             </View>
           )}
 
@@ -198,7 +251,7 @@ export default function ProductScreen({ route, navigation }: any) {
           {ranglar.length > 0 && (
             <>
               <Text style={styles.label}>Rang</Text>
-              <Chips vals={ranglar} sel={rang} onSel={setRang} />
+              <Chips vals={ranglar} sel={rang} onSel={setRang} rangli />
             </>
           )}
 
@@ -215,6 +268,25 @@ export default function ProductScreen({ route, navigation }: any) {
               <Text style={styles.ozText}>Kam qoldi — {p.miqdor} dona</Text>
             </View>
           )}
+
+          {xususiyatlar.length > 0 && (
+            <>
+              <Text style={styles.label}>Xususiyatlar</Text>
+              <View style={styles.jadval}>
+                {xususiyatlar.map(([k, v], i) => (
+                  <View key={k} style={[styles.jQator, i > 0 && styles.jChiziq]}>
+                    <Text style={styles.jKalit}>{k}</Text>
+                    <Text style={styles.jQiymat}>{v}</Text>
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
+
+          <View onLayout={(e) => setFikrY(EKRAN / nisbatSoni - 24 + e.nativeEvent.layout.y)}>
+            <Sharhlar productId={p.id} navigation={navigation}
+              onYangilandi={(ortacha, soni) => setReyting({ ortacha, soni })} />
+          </View>
         </View>
       </ScrollView>
 
@@ -324,7 +396,7 @@ const styles = StyleSheet.create({
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
-    minWidth: 52, height: 42, justifyContent: "center", alignItems: "center",
+    minWidth: 52, height: 42, justifyContent: "center", alignItems: "center", flexDirection: "row",
     paddingHorizontal: 16, borderRadius: radius.sm,
     backgroundColor: colors.secondaryBg, borderWidth: 2, borderColor: "transparent",
   },
@@ -332,6 +404,20 @@ const styles = StyleSheet.create({
   chipText: { color: colors.textMuted, fontWeight: "700" },
   chipTextOn: { color: colors.text },
   desc: { color: colors.textMuted, lineHeight: 22, fontSize: font.body },
+  namuna: { width: 16, height: 16, borderRadius: 8, marginRight: 8, borderWidth: 1, borderColor: "rgba(0,0,0,0.15)" },
+  reytingQator: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 6, alignSelf: "flex-start" },
+  reytingSon: { fontWeight: "900", color: colors.text, fontSize: font.small + 1 },
+  reytingIzoh: { color: colors.textMuted, fontSize: font.small, fontWeight: "600" },
+  chegirma: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12, padding: 12, borderRadius: radius.md, backgroundColor: colors.saleSoft },
+  chegirmaFoiz: { backgroundColor: colors.sale, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 8 },
+  chegirmaFoizText: { color: "#fff", fontWeight: "900", fontSize: font.h3 },
+  tejash: { color: colors.sale, fontWeight: "900", fontSize: font.body },
+  tejashIzoh: { color: colors.sale, fontWeight: "700", fontSize: font.small },
+  jadval: { borderRadius: radius.md, backgroundColor: colors.bgSoft, paddingHorizontal: spacing.md },
+  jQator: { flexDirection: "row", paddingVertical: 10, gap: 12 },
+  jChiziq: { borderTopWidth: 1, borderTopColor: colors.line },
+  jKalit: { width: 110, color: colors.textMuted, fontSize: font.small, fontWeight: "600" },
+  jQiymat: { flex: 1, color: colors.text, fontSize: font.small, fontWeight: "700" },
 
   oz: {
     flexDirection: "row", alignItems: "center", gap: 6, marginTop: spacing.lg,
