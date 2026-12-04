@@ -97,7 +97,7 @@ def public_tariffs(db: Session = Depends(get_db)):
     """Subscription plans a future seller can choose from."""
     rows = db.scalars(select(ObunaTarif).where(ObunaTarif.faol.is_(True)).order_by(ObunaTarif.oylik_narx)).all()
     return [{"id": t.id, "turi": t.turi, "nomi": t.nomi, "mahsulot_limiti": t.mahsulot_limiti,
-             "oylik_narx": float(t.oylik_narx)} for t in rows]
+             "oylik_narx": float(t.oylik_narx), "tavsif": t.tavsif} for t in rows]
 
 
 @router.get("/platform/tolov-usullari")

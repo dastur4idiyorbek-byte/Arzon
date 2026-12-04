@@ -118,6 +118,65 @@ def test_seller_approval_sets_expiry_and_new_request_keeps_old_store(client, mon
         assert sorted(s.nomi for s in db.query(Store).all()) == ["Second", "Shop"]
 
 
+def test_lite_request_needs_only_name_and_passport(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777, "Boss")
+    seller, seller_id = _tg_user(303, tel="+998901112233", tel_tasdiqlangan=True)
+    r = client.post("/api/super-admin/seller-requests", headers=seller, json=dict(
+        tarif_turi="lite", fish="Ali Valiyev", email="ali@mail.uz",
+        pasport_oldi_url="/m/1", pasport_orqa_url="/m/2", selfi_pasport_url="/m/3"))
+    assert r.status_code == 200
+    req = next(x for x in client.get("/api/super-admin/seller-requests", headers=boss).json() if x["id"] == r.json()["id"])
+    assert (req["dokon_nomi"], req["tel"], req["email"]) == ("Ali Valiyev", "+998901112233", "ali@mail.uz")
+    # pasportsiz yangi ariza qabul qilinmaydi
+    assert client.post("/api/super-admin/seller-requests", headers=seller, json=dict(
+        tarif_turi="lite", fish="Ali Valiyev")).status_code == 400
+
+
+def test_pro_request_requires_store_details_and_sets_logo(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777, "Boss")
+    seller, _ = _tg_user(304)
+    base = dict(tarif_turi="pro", fish="Ali", pasport_oldi_url="/m/1", pasport_orqa_url="/m/2", selfi_pasport_url="/m/3")
+    bad = client.post("/api/super-admin/seller-requests", headers=seller, json=base)
+    assert bad.status_code == 400 and "nomi" in bad.json()["detail"]
+    rid = client.post("/api/super-admin/seller-requests", headers=seller, json=dict(
+        base, dokon_nomi="Zamon", boshqaruvchi_ismi="Vali", manzil="Toshkent", ish_vaqti="9-21",
+        tel="+998900000000", logotip_url="/m/logo")).json()["id"]
+    client.post(f"/api/super-admin/seller-requests/{rid}/decision", headers=boss, json={"holat": "tasdiqlandi"})
+    with SessionLocal() as db:
+        store = db.query(Store).one()
+        assert (store.nomi, store.boshqaruvchi_ismi, store.logotip, store.logo) == ("Zamon", "Vali", "/m/logo", None)
+
+
+def test_renewal_extends_without_passport_and_keeps_store(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777, "Boss")
+    seller, seller_id = _tg_user(305)
+    rid = _seller_request(client, seller, dokon_nomi="Shop").json()["id"]
+    client.post(f"/api/super-admin/seller-requests/{rid}/decision", headers=boss, json={"holat": "tasdiqlandi"})
+    r = client.post("/api/super-admin/seller-requests", headers=seller, json=dict(
+        sorov_turi="yangilash", tarif_turi="lite", fish="A B"))
+    assert r.status_code == 200
+    client.post(f"/api/super-admin/seller-requests/{r.json()['id']}/decision", headers=boss, json={"holat": "tasdiqlandi"})
+    with SessionLocal() as db:
+        store = db.query(Store).one()
+        exp = store.arenda_muddati_tugashi
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        assert store.nomi == "Shop" and store.pasport_oldi_url == "/m/1"
+        assert exp - datetime.now(timezone.utc) > timedelta(days=59)
+
+
+def test_tariff_description_is_public(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777, "Boss")
+    tid = client.post("/api/super-admin/tariffs", headers=boss, json={"turi": "pro", "nomi": "Pro", "oylik_narx": 1, "tavsif": "Katalogda o'z sahifangiz"}).json()["id"]
+    assert client.get("/api/tariflar").json()[0]["tavsif"] == "Katalogda o'z sahifangiz"
+    client.patch(f"/api/super-admin/tariffs/{tid}", headers=boss, json={"tavsif": "Yangi"})
+    assert client.get("/api/tariflar").json()[0]["tavsif"] == "Yangi"
+
+
 def test_cafe_tariff_must_match_cafe_store(client):
     seller, _ = _tg_user(302)
     assert _seller_request(client, seller, dokon_turi="kafe", tarif_turi="lite").status_code == 400

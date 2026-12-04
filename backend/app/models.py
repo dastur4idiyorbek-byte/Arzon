@@ -56,6 +56,8 @@ class ObunaTarif(Base):
     mahsulot_limiti: Mapped[int | None] = mapped_column(Integer, nullable=True)
     oylik_narx: Mapped[float] = mapped_column(Numeric(14, 2), default=0)
     faol: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Super-admin yozadigan qisqa tavsif: «Sotuvchi bo'lish»da tarif tanlashdan oldin ko'rsatiladi.
+    tavsif: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class SotuvchiSorovi(Base):
@@ -72,6 +74,9 @@ class SotuvchiSorovi(Base):
     manzil: Mapped[str | None] = mapped_column(String(512), nullable=True)
     ish_vaqti: Mapped[str | None] = mapped_column(String(255), nullable=True)
     dokon_rasm_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    logotip_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    boshqaruvchi_ismi: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     lokatsiya_lat: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
     lokatsiya_lng: Mapped[float | None] = mapped_column(Numeric(10, 7), nullable=True)
     pasport_oldi_url: Mapped[str | None] = mapped_column(Text, nullable=True)
