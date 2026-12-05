@@ -10,7 +10,7 @@ from ..models import Product, PromoCode, Store, PickupPoint, Order, User, Yetkaz
 from ..security import require_admin, check_store_access, get_admin_store_ids, is_super_admin
 from ..models import _as_aware, _now, qaynoq_faol, skidka_faol, sotuv_narxi, umumiy_foiz
 from ..services.aksiya import narx_ogohlantirishi, ogohlantirish_yuborish, sovga_xabarlari, xaridni_sanash
-from ..services.push import push_store_admins, push_user, send_push_many
+from ..services.push import all_tokens, push_store_admins, push_user, send_push_many
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -162,8 +162,7 @@ def start_hot_deal(product_id: int, body: QaynoqBody, background: BackgroundTask
     xabar_yuborildi = False
     oxirgi = _as_aware(store.qaynoq_xabar_vaqti)
     if body.xabar and store.holat == "faol" and (oxirgi is None or hozir - oxirgi >= QAYNOQ_XABAR_ORALIGI):
-        tokens = [t for uid, t in db.execute(select(User.id, User.expo_push_token).where(User.expo_push_token.is_not(None))).all()
-                  if uid not in (store.admin_ids or [])]
+        tokens = all_tokens(db, exclude_user_ids=store.admin_ids or [])
         if tokens:
             store.qaynoq_xabar_vaqti = hozir
             muddat = f"{body.soat} soat" if body.soat < 48 else f"{body.soat // 24} kun"

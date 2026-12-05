@@ -25,11 +25,16 @@ Notifications.setNotificationHandler({
   }),
 });
 
-let registered = false;
+// Shu qurilmaning tokeni: bitta hisob bir nechta qurilmada — har qurilma o'z tokenini yozadi,
+// chiqishda faqat o'zinikini o'chiradi (boshqa qurilmalarga bildirishnoma kelaveradi).
+let qurilmaTokeni: string | null = null;
 
 export async function registerPush(): Promise<void> {
-  if (registered) return;
   try {
+    if (qurilmaTokeni) {
+      await api("/api/auth/push", { method: "POST", body: { token: qurilmaTokeni } });
+      return;
+    }
     if (!Device.isDevice) return; // simulyatorда push yo'q
 
     if (Platform.OS === "android") {
@@ -56,8 +61,8 @@ export async function registerPush(): Promise<void> {
     );
     const token = tokenData.data;
     if (token) {
-      await api("/api/auth/me", { method: "PATCH", body: { expo_push_token: token } });
-      registered = true;
+      const r = await api("/api/auth/push", { method: "POST", body: { token } });
+      if (r.ok) qurilmaTokeni = token;
     }
   } catch (e) {
     // Push muvaffaqiyatsiz bo'lsa ilova baribir ishlayveradi.
@@ -66,9 +71,8 @@ export async function registerPush(): Promise<void> {
 }
 
 export async function unregisterPush(): Promise<void> {
-  registered = false;
   try {
-    await api("/api/auth/me", { method: "PATCH", body: { expo_push_token: null } });
+    if (qurilmaTokeni) await api("/api/auth/push", { method: "DELETE", body: { token: qurilmaTokeni } });
   } catch {
     // e'tiborsiz
   }

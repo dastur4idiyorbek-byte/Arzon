@@ -68,9 +68,11 @@ def telegram_poll(payload: PollBody, db: Session = Depends(get_db)):
         if user is None:
             raise HTTPException(410, "Hisob topilmadi.")
         if owner is not None and owner.id != user.id:
+            # Bu Telegram boshqa qurilmada ochilgan boshqa hisobga ulangan. Egasi Telegram orqali tasdiqladi —
+            # xohlasa shu qurilmada ham o'sha hisobga o'tadi (bitta Telegram — bir nechta qurilma).
             login.holat = "ishlatildi"
             db.commit()
-            raise HTTPException(409, "Bu Telegram boshqa ARZON hisobiga ulangan. O'sha hisob bilan Telegram orqali kiring.")
+            return {"holat": "boshqa_hisob", **_response(db, owner)}
         user.telegram_id = login.telegram_id
         user.telegram_username = login.username or user.telegram_username
         user.ism = user.ism or login.ism

@@ -1,8 +1,9 @@
 """Native Expo push notifications."""
 import logging
 import httpx
+from sqlalchemy import select
 from sqlalchemy.orm import Session
-from ..models import User
+from ..models import PushToken, User, _now
 
 logger = logging.getLogger("arzon.push")
 EXPO_URL = "https://exp.host/--/api/v2/push/send"
@@ -46,11 +47,59 @@ def push_user(db: Session, user: User | None, title: str, body: str, data: dict 
     return push_user_id(db, user.id, title, body, data) if user else False
 
 
+def user_tokens(db: Session, user_id: int) -> list[str]:
+    """Hisobning barcha qurilmalari tokenlari (bitta Telegram/hisob bir nechta qurilmada)."""
+    tokens = list(db.scalars(select(PushToken.token).where(PushToken.user_id == user_id)).all())
+    eski = db.scalar(select(User.expo_push_token).where(User.id == user_id))  # eski ilova versiyalari
+    if eski and eski not in tokens:
+        tokens.append(eski)
+    return [t for t in tokens if _valid(t)]
+
+
+def all_tokens(db: Session, exclude_user_ids=()) -> list[str]:
+    """Hamma foydalanuvchilarning barcha qurilmalari (e'lon, qaynoq chegirma xabari)."""
+    exclude = set(exclude_user_ids or ())
+    seen: dict[str, None] = {}
+    for uid, token in db.execute(select(PushToken.user_id, PushToken.token)).all():
+        if uid not in exclude:
+            seen[token] = None
+    for uid, token in db.execute(select(User.id, User.expo_push_token).where(User.expo_push_token.is_not(None))).all():
+        if uid not in exclude:
+            seen[token] = None
+    return [t for t in seen if _valid(t)]
+
+
+def save_token(db: Session, user: User, token: str) -> None:
+    """Qurilma tokenini hisobga yozadi. Qurilma boshqa hisobga o'tgan bo'lsa — token o'sha yangi hisobga ko'chadi."""
+    row = db.scalar(select(PushToken).where(PushToken.token == token))
+    if row is None:
+        db.add(PushToken(user_id=user.id, token=token))
+    else:
+        row.user_id, row.yangilangan = user.id, _now()
+    for other in db.scalars(select(User).where(User.expo_push_token == token, User.id != user.id)).all():
+        other.expo_push_token = None
+    user.expo_push_token = token
+
+
+def remove_token(db: Session, user: User, token: str | None) -> None:
+    """Faqat SHU qurilmadan chiqish — boshqa qurilmalarga bildirishnoma kelaveradi."""
+    if token:
+        row = db.scalar(select(PushToken).where(PushToken.token == token, PushToken.user_id == user.id))
+        if row is not None:
+            db.delete(row)
+    if user.expo_push_token == token or token is None:
+        user.expo_push_token = db.scalar(select(PushToken.token).where(PushToken.user_id == user.id,
+                                                                      PushToken.token != (token or ""))
+                                         .order_by(PushToken.yangilangan.desc()).limit(1))
+
+
 def push_user_id(db: Session, user_id: int | None, title: str, body: str, data: dict | None = None) -> bool:
     if not user_id:
         return False
-    user = db.get(User, user_id)
-    return send_push(user.expo_push_token, title, body, data) if user else False
+    tokens = user_tokens(db, user_id)
+    if len(tokens) <= 1:
+        return send_push(tokens[0], title, body, data) if tokens else False
+    return send_push_many(tokens, title, body, data) > 0
 
 
 def push_admin_ids(db: Session, admin_ids, title: str, body: str, data: dict | None = None) -> int:
