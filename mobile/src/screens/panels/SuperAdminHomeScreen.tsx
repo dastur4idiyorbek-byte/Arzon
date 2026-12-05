@@ -523,7 +523,7 @@ export default function SuperAdminHomeScreen() {
     { key: "arizalar", label: "Arizalar", izoh: "Obuna, pasport, selfi, chek + AI → tasdiqlash", icon: "document-text-outline", rang: colors.brand, son: kutilayotgan },
     { key: "shikoyatlar", label: "Shikoyatlar", izoh: "Ko'rish, javob yozib yopish", icon: "alert-circle-outline", rang: colors.sale, son: ochiq },
     { key: "dokonlar", label: "Do'konlar", izoh: "Obuna uzaytirish, bloklash, adminlar, o'chirish", icon: "storefront-outline", rang: colors.store },
-    { key: "mahsulotlar", label: "Mahsulotlar", izoh: "Moderatsiya va o'chirish", icon: "cube-outline", rang: colors.info },
+    { key: "mahsulotlar", label: "Mahsulotlar", izoh: "Moderatsiya va o'chirish", icon: "pricetags-outline", rang: colors.info },
     { key: "tariflar", label: "Tariflar va to'lov usullari", izoh: "Lite / Pro / Kafe, platforma to'lov usullari (QR)", icon: "pricetags-outline", rang: colors.gold },
     { key: "hududlar", label: "Hududlar va kuryerlar", izoh: "Hudud jadvali, faqat platforma kuryeri, kuryer tayinlash", icon: "bicycle-outline", rang: colors.info },
     { key: "statistika", label: "Statistika va e'lon", izoh: "Umumiy ko'rsatkichlar, push e'lon", icon: "stats-chart-outline", rang: colors.store },

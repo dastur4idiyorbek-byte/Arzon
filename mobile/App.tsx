@@ -112,7 +112,7 @@ function MainTabs() {
             KatalogTab: ["storefront", "storefront-outline"],
             TaomlarTab: ["restaurant", "restaurant-outline"],
             Savat: ["bag", "bag-outline"],
-            Buyurtmalar: ["cube", "cube-outline"],
+            Buyurtmalar: ["receipt", "receipt-outline"],
             Profil: ["person-circle", "person-circle-outline"],
           };
           const juft = map[route.name];

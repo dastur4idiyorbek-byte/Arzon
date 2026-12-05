@@ -88,7 +88,7 @@ function XushKelibsiz({ obuna, onOch, onYop }: { obuna: Obuna | null; onOch: () 
   const kafe = obuna?.turi === "kafe";
   const qadamlar: [Ikon, string][] = [
     ["storefront-outline", kafe ? "Oshxona profilini to'ldiring" : "Do'kon profilini to'ldiring"],
-    ["cube-outline", kafe ? "Birinchi taomlaringizni qo'shing" : "Birinchi tovarlaringizni qo'shing"],
+    ["pricetags-outline", kafe ? "Birinchi taomlaringizni qo'shing" : "Birinchi tovarlaringizni qo'shing"],
     ["card-outline", "To'lov usullaringizni kiriting"],
   ];
   return (
@@ -275,7 +275,7 @@ export default function ProfileScreen({ navigation }: any) {
         </View>
 
         {/* Buyurtmalar — ingichka kartochka */}
-        <IngichkaKarta icon="cube-outline" rang={colors.brand} label="Buyurtmalarim" izoh={buyurtmaIzoh} onPress={o("Buyurtmalar")} />
+        <IngichkaKarta icon="receipt-outline" rang={colors.brand} label="Buyurtmalarim" izoh={buyurtmaIzoh} onPress={o("Buyurtmalar")} />
 
         {/* Sotuvchi: ariza tasdiqlangach shu joy «Magazin boshqaruvi»ga aylanadi */}
         {sotuvchi ? (

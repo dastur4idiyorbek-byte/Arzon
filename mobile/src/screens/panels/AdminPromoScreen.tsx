@@ -71,7 +71,7 @@ export default function AdminPromoScreen({ route }: any) {
       <Card>
         <Text style={s.h}>➕ Yangi promo kod</Text>
         <Input label="Kod" value={kod} onChangeText={(t) => setKod(t.toUpperCase())} autoCapitalize="characters" placeholder="Masalan: YANGI10" />
-        <TouchableOpacity onPress={tasodifiy}><Text style={s.link}>🎲 Tasodifiy kod yaratish</Text></TouchableOpacity>
+        <TouchableOpacity onPress={tasodifiy}><Text style={s.link}>✨ Kodni avtomatik yaratish</Text></TouchableOpacity>
         <Input label="Chegirma foizi" value={foiz} onChangeText={setFoiz} keyboardType="number-pad" />
         <Label>Amal qilish muddati</Label>
         <Chips items={MUDDATLAR.map(({ key, label }) => ({ key, label }))} value={muddat} onChange={setMuddat} />
