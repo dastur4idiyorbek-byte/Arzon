@@ -20,7 +20,7 @@ type Poll = { holat: "kutilmoqda" }
 const ORALIQ_MS = 2000;
 
 export function useTelegramAuth(rejim: "kirish" | "ulash", onDone?: () => void) {
-  const { signInWithToken } = useAuth();
+  const { signInWithToken, refresh } = useAuth();
   const [kutilmoqda, setKutilmoqda] = useState(false);
   const [boshlanmoqda, setBoshlanmoqda] = useState(false);
   const sessiya = useRef<{ token: string; tugash: number; botUrl: string } | null>(null);
@@ -39,11 +39,6 @@ export function useTelegramAuth(rejim: "kirish" | "ulash", onDone?: () => void) 
   const tekshir = useCallback(async () => {
     const s = sessiya.current;
     if (!s || band.current) return;
-    if (Date.now() > s.tugash) {
-      toxta();
-      Alert.alert("Vaqt tugadi", "Telegram'da tasdiqlanmadi. Qaytadan urinib ko'ring.");
-      return;
-    }
     band.current = true;
     const r = await api<Poll>("/api/auth/telegram/poll", { method: "POST", body: { token: s.token } });
     band.current = false;
@@ -62,6 +57,10 @@ export function useTelegramAuth(rejim: "kirish" | "ulash", onDone?: () => void) 
           { text: "Yo'q", style: "cancel" },
           { text: "Ha, o'tish", onPress: async () => { await signInWithToken(d.token, d.user, d.roles); doneRef.current?.(); } },
         ]);
+    } else if (Date.now() > s.tugash && (r.ok || r.status === 410)) {
+      // Muddat o'tdi va server ham tasdiqlanmaganini aytdi (tasdiqlangan bo'lsa yuqorida kirib ketgan bo'lardi).
+      toxta();
+      Alert.alert("Vaqt tugadi", "Telegram'da tasdiqlanmadi. Qaytadan urinib ko'ring.");
     } else if (!r.ok && r.status !== 0) {
       toxta();
       Alert.alert(rejim === "ulash" ? "Ulanmadi" : "Kirib bo'lmadi", xatoMatni(r.status, r.data));
@@ -69,7 +68,17 @@ export function useTelegramAuth(rejim: "kirish" | "ulash", onDone?: () => void) 
   }, [rejim, signInWithToken, toxta]);
 
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (h) => { if (h === "active") tekshir(); });
+    // Orqa fonda so'rov yubormaymiz: Android uni uzib qo'yadi va javob yo'qoladi. Qaytganda darhol tekshiramiz.
+    const sub = AppState.addEventListener("change", (h) => {
+      if (h === "active") {
+        band.current = false; // orqa fonda osilib qolgan so'rov to'smasin
+        tekshir();
+        if (sessiya.current && !taymer.current) taymer.current = setInterval(tekshir, ORALIQ_MS);
+      } else if (taymer.current) {
+        clearInterval(taymer.current);
+        taymer.current = null;
+      }
+    });
     return () => { sub.remove(); if (taymer.current) clearInterval(taymer.current); };
   }, [tekshir]);
 
@@ -89,6 +98,12 @@ export function useTelegramAuth(rejim: "kirish" | "ulash", onDone?: () => void) 
     const yol = rejim === "ulash" ? "/api/auth/telegram/link/start" : "/api/auth/telegram/start";
     const r = await api<Start>(yol, { method: "POST" });
     setBoshlanmoqda(false);
+    if (rejim === "ulash" && r.status === 409) {
+      // Telegram allaqachon ulangan (masalan, oldingi urinishda ulangan-u, javob yetib kelmagan) — hisobni yangilaymiz.
+      await refresh();
+      doneRef.current?.();
+      return;
+    }
     if (!r.ok || !r.data) {
       Alert.alert("Telegram", xatoMatni(r.status, r.data));
       return;

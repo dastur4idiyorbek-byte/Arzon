@@ -325,6 +325,10 @@ class TelegramLogin(Base):
     # To'ldirilgan bo'lsa — bu kirish emas, MAVJUD hisobga Telegramni ulash so'rovi.
     user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     yaratilgan_vaqt: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Natija eslab qolinadi: ilova javobni yo'qotsa (Android orqa fonda so'rovni uzadi), qayta so'raganda
+    # o'sha natija yana beriladi — «havola eskirgan» xatosi chiqmaydi.
+    natija: Mapped[str | None] = mapped_column(String(20), nullable=True)  # tasdiqlandi|boshqa_hisob
+    natija_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Aksiya(Base):

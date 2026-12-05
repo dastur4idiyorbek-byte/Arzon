@@ -42,8 +42,9 @@ def test_telegram_login_flow(client, monkeypatch):
     assert done["user"]["telegram_id"] == 4242 and "super_admin" in done["roles"]
     # Telegram tasdiqlagan raqam profilga yoziladi
     assert done["user"]["tel"] == "+998901234567" and done["user"]["tel_tasdiqlangan"] is True
-    # one-time use
-    assert client.post("/api/auth/telegram/poll", json={"token": start["token"]}).status_code == 410
+    # qayta so'ralsa (ilova javobni yo'qotgan bo'lsa) — o'sha hisob, yangi hisob yaratilmaydi
+    again = client.post("/api/auth/telegram/poll", json={"token": start["token"]}).json()
+    assert again["user"]["id"] == done["user"]["id"]
     # the issued token really works
     headers = {"Authorization": f"Bearer {done['token']}"}
     assert client.get("/api/super-admin/reports", headers=headers).status_code == 200
@@ -286,3 +287,32 @@ def test_me_shows_photo_and_store_subscription(client):
     assert obuna["tugash"].startswith(tugash.date().isoformat())
     buyer, _ = _tg_user(21)
     assert client.get("/api/auth/me", headers=buyer).json()["user"]["obunalar"] == []
+
+
+def test_poll_result_is_repeatable_if_app_lost_the_answer(client, monkeypatch):
+    """Android orqa fonda so'rovni uzsa — ilova qaytib so'raganda «eskirgan» emas, o'sha natija keladi."""
+    from datetime import timedelta
+    from backend.app.models import TelegramLogin
+    _configure(monkeypatch)
+    headers, uid = _register(client, "lost@example.test")
+    token = client.post("/api/auth/telegram/link/start", headers=headers).json()["token"]
+    _confirm(client, token, tg_id=880)
+    first = client.post("/api/auth/telegram/poll", json={"token": token}).json()
+    again = client.post("/api/auth/telegram/poll", json={"token": token})
+    assert again.status_code == 200 and again.json()["holat"] == "tasdiqlandi"
+    assert again.json()["user"]["id"] == first["user"]["id"] == uid and again.json()["user"]["telegram_id"] == 880
+    # foydalanuvchi Telegram'da 5 daqiqadan ko'p yursa ham tasdiqlangan kirish olinadi
+    t2 = client.post("/api/auth/telegram/start").json()["token"]
+    _confirm(client, t2, tg_id=881)
+    with SessionLocal() as db:
+        row = db.query(TelegramLogin).filter_by(token=t2).one()
+        row.yaratilgan_vaqt = row.yaratilgan_vaqt - timedelta(minutes=8)
+        db.commit()
+    assert client.post("/api/auth/telegram/poll", json={"token": t2}).json()["holat"] == "tasdiqlandi"
+    # tasdiqlanmagan eski havola esa eskirgan
+    t3 = client.post("/api/auth/telegram/start").json()["token"]
+    with SessionLocal() as db:
+        row = db.query(TelegramLogin).filter_by(token=t3).one()
+        row.yaratilgan_vaqt = row.yaratilgan_vaqt - timedelta(minutes=8)
+        db.commit()
+    assert client.post("/api/auth/telegram/poll", json={"token": t3}).status_code == 410

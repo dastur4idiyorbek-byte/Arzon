@@ -20,6 +20,8 @@ from ..models import TelegramLogin, _as_aware, _now
 
 logger = logging.getLogger("arzon.telegram")
 LOGIN_TTL = timedelta(minutes=5)
+# Tasdiqlangan kirishni ilova shuncha vaqtgacha olib keta oladi (foydalanuvchi Telegram'da kechiksa ham).
+NATIJA_TTL = timedelta(minutes=20)
 
 
 def _api(method: str, payload: dict) -> bool:
@@ -52,7 +54,9 @@ def ensure_webhook() -> bool:
 
 
 def is_expired(login: TelegramLogin) -> bool:
-    return _as_aware(login.yaratilgan_vaqt) + LOGIN_TTL < _now()
+    """Kutilayotgan kirish 5 daqiqada eskiradi; tasdiqlangani — 20 daqiqada (ilova olib ketishi uchun)."""
+    ttl = LOGIN_TTL if login.holat == "kutilmoqda" else NATIJA_TTL
+    return _as_aware(login.yaratilgan_vaqt) + ttl < _now()
 
 
 def new_login(db: Session, user_id: int | None = None) -> TelegramLogin:

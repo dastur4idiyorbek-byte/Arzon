@@ -58,8 +58,15 @@ def _apply_phone(user: User, login: TelegramLogin) -> None:
 @router.post("/api/auth/telegram/poll")
 def telegram_poll(payload: PollBody, db: Session = Depends(get_db)):
     login = db.scalar(select(TelegramLogin).where(TelegramLogin.token == payload.token))
-    if login is None or login.holat == "ishlatildi" or telegram.is_expired(login):
+    if login is None or telegram.is_expired(login):
         raise HTTPException(410, "Kirish havolasi eskirgan. Qaytadan urinib ko'ring.")
+    if login.holat == "ishlatildi":
+        # Ilova birinchi javobni olmay qolgan (orqa fonda so'rov uzilgan) — o'sha natijani qayta beramiz.
+        # Token faqat shu qurilmada bor va qisqa muddatli, shuning uchun bu xavfsiz.
+        egasi = db.get(User, login.natija_user_id) if login.natija_user_id else None
+        if egasi is None:
+            raise HTTPException(410, "Kirish havolasi eskirgan. Qaytadan urinib ko'ring.")
+        return {"holat": login.natija or "tasdiqlandi", **_response(db, egasi)}
     if login.holat != "tasdiqlandi":
         return {"holat": "kutilmoqda"}
     owner = db.scalar(select(User).where(User.telegram_id == login.telegram_id))
@@ -70,7 +77,7 @@ def telegram_poll(payload: PollBody, db: Session = Depends(get_db)):
         if owner is not None and owner.id != user.id:
             # Bu Telegram boshqa qurilmada ochilgan boshqa hisobga ulangan. Egasi Telegram orqali tasdiqladi —
             # xohlasa shu qurilmada ham o'sha hisobga o'tadi (bitta Telegram — bir nechta qurilma).
-            login.holat = "ishlatildi"
+            login.holat, login.natija, login.natija_user_id = "ishlatildi", "boshqa_hisob", owner.id
             db.commit()
             return {"holat": "boshqa_hisob", **_response(db, owner)}
         user.telegram_id = login.telegram_id
@@ -87,7 +94,7 @@ def telegram_poll(payload: PollBody, db: Session = Depends(get_db)):
     _apply_phone(user, login)
     if login.telegram_id in settings.kuryer_telegram_id_list:
         user.is_kuryer = True
-    login.holat = "ishlatildi"
+    login.holat, login.natija, login.natija_user_id = "ishlatildi", "tasdiqlandi", user.id
     db.commit()
     db.refresh(user)
     return {"holat": "tasdiqlandi", **_response(db, user)}
