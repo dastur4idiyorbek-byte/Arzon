@@ -243,7 +243,6 @@ def _order_out(db: Session, o: Order, stores: dict, zones: dict, sovgalar: dict 
             "sovga_kodi": sovga.kod if sovga else None, "sovga_berildi": bool(sovga and sovga.holat == "berildi"),
             "yaratilgan_vaqt": o.yaratilgan_vaqt.isoformat() if o.yaratilgan_vaqt else None,
             **narx_tafsiloti(db, o),
-            "promo_kod": o.promo_kod, "promo_foiz": o.promo_foiz,
             "tarix": {**(o.tarix or {}), **({"tasdiqlandi": _as_aware(o.tasdiqlangan_vaqt).isoformat()}
                       if o.tasdiqlangan_vaqt and o.tolov_holati == "tasdiqlandi" and "tasdiqlandi" not in (o.tarix or {}) else {})},
             "store_tel": store.tel if store else None, "store_logotip": store.logotip if store else None}
@@ -260,14 +259,22 @@ def narx_tafsiloti(db: Session, o: Order) -> dict:
             if p is not None and not q.get("rasm_url"):
                 q["rasm_url"] = p.rasm_url
             if q.get("asl_narx") is None:
-                q["asl_narx"] = q.get("narxi")
+                # Eski buyurtma: asl narx yozilmagan — variantsiz tovarda mahsulotning asl narxidan olamiz.
+                asl_p = float(p.narxi) if p is not None and not q.get("variant") else 0.0
+                q["asl_narx"] = max(asl_p, float(q.get("narxi") or 0))
         soni = int(q.get("soni") or 0)
         asl += float(q.get("asl_narx") or 0) * soni
         tovar += float(q.get("narxi") or 0) * soni
         qatorlar.append(q)
     promo = float(o.promo_summa or 0)
+    promo_foiz = o.promo_foiz
+    if o.promo_summa is None and tovar - float(o.jami_narx or 0) > 0.5:
+        # Eski buyurtma: promo yozilmagan, lekin jami tovarlardan kam — farq promo kod chegirmasi.
+        promo = tovar - float(o.jami_narx)
+        promo_foiz = round(promo / tovar * 100) if tovar else None
     return {"mahsulotlar": qatorlar, "asl_summa": round(asl, 2), "tovar_summa": round(tovar, 2),
-            "chegirma_summa": round(max(0.0, asl - tovar), 2), "promo_summa": round(promo, 2)}
+            "chegirma_summa": round(max(0.0, asl - tovar), 2), "promo_summa": round(promo, 2),
+            "promo_kod": o.promo_kod, "promo_foiz": promo_foiz}
 
 
 @router.get("/orders")

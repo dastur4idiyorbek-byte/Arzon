@@ -77,7 +77,7 @@ export default function OrderPaymentScreen({ route, navigation }: any) {
         <View style={s.buyurtma}>
           <Text style={s.buyurtmaSarlavha}>{buyurtma.store_nomi || "Do'kon"} · Buyurtma #{buyurtma.id}</Text>
           <View style={{ marginHorizontal: -6, marginVertical: 6 }}><BuyurtmaYoli o={buyurtma} /></View>
-          <Tovarlar o={buyurtma} />
+          <Tovarlar o={buyurtma} navigation={navigation} />
           <Hisob o={buyurtma} />
         </View>
       )}

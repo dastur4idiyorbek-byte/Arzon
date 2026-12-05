@@ -77,3 +77,20 @@ def test_order_shows_full_price_breakdown_and_timeline(client):
     client.post(f"/api/admin/orders/{oid}/delivered", headers=seller)
     o = next(x for x in client.get("/api/orders", headers=buyer).json() if x["id"] == oid)
     assert {"yangi", "tayyorlanmoqda", "tayyor", "topshirildi"} <= set(o["tarix"])
+
+
+def test_old_order_without_promo_record_still_explains_difference(client):
+    from backend.app.database import SessionLocal
+    from backend.app.models import Order
+    seller, buyer, sid = _setup(client)
+    pid = client.post(f"/api/admin/stores/{sid}/products", headers=seller, json={"nomi": "Oud", "narxi": 800, "skidka_foizi": 5}).json()["id"]
+    oid = client.post("/api/checkout", headers=buyer, json={"items": [{"product_id": pid, "soni": 1}], "yetkazish_turi": "pickup"}).json()["buyurtmalar"][0]["id"]
+    with SessionLocal() as db:  # eski buyurtma kabi: asl narx va promo yozilmagan, jami promo bilan 684
+        o = db.get(Order, oid)
+        o.mahsulotlar = [{"product_id": pid, "nomi": "Oud", "narxi": 760, "soni": 1}]
+        o.jami_narx = 684; o.promo_summa = None; o.promo_kod = None; db.commit()
+    x = next(y for y in client.get("/api/orders", headers=buyer).json() if y["id"] == oid)
+    assert (x["asl_summa"], x["chegirma_summa"], x["promo_summa"], x["promo_foiz"]) == (800, 40, 76, 10)
+    p = client.get(f"/api/products/{pid}").json()
+    assert p["id"] == pid and p["nomi"] == "Oud"
+    assert client.get("/api/products/99999").status_code == 404

@@ -5,16 +5,24 @@
  *   • «Hozir nima bo'lyapti» — holatga qarab bir qator tushuntirish.
  */
 import React from "react";
-import { View, StyleSheet, Image } from "react-native";
+import { View, StyleSheet, Image, TouchableOpacity, Alert } from "react-native";
 import { Text } from "./Matn";
 import { Ionicons } from "./Ikonka";
-import { money } from "../api";
+import { api, money } from "../api";
 import { colors, radius, font } from "../theme";
 import { Order, birlikYozuvi, toliqUrl } from "../types";
 
 const YASHIL = "#16A34A";
 
-export function Tovarlar({ o }: { o: Order }) {
+/** Buyurtmadagi tovarni bosganda — o'sha tovar sahifasi (katalogdagi kabi to'liq) ochiladi. */
+export async function tovarniOch(navigation: any, productId?: number) {
+  if (!productId) return;
+  const r = await api<any>(`/api/products/${productId}`);
+  if (r.ok && r.data) navigation.navigate("Product", { product: r.data });
+  else Alert.alert("Tovar", (r.data as any)?.detail || "Bu tovar endi sotuvda yo'q.");
+}
+
+export function Tovarlar({ o, navigation }: { o: Order; navigation?: any }) {
   return (
     <View style={{ gap: 10 }}>
       {(o.mahsulotlar || []).map((m: any, i: number) => {
@@ -23,7 +31,8 @@ export function Tovarlar({ o }: { o: Order }) {
         const birlik = m.birlik && m.birlik !== "dona" ? ` ${birlikYozuvi(m.birlik)}` : " dona";
         const arzon = m.asl_narx != null && Number(m.asl_narx) > Number(m.narxi);
         return (
-          <View key={i} style={s.tovar}>
+          <TouchableOpacity key={i} style={s.tovar} activeOpacity={0.7} disabled={!navigation || !m.product_id}
+            onPress={() => tovarniOch(navigation, m.product_id)}>
             {rasm ? <Image source={{ uri: rasm }} style={s.rasm} />
               : <View style={[s.rasm, s.rasmYoq]}><Ionicons name="cube-outline" size={22} color={colors.textFaint} /></View>}
             <View style={{ flex: 1, gap: 3 }}>
@@ -38,8 +47,11 @@ export function Tovarlar({ o }: { o: Order }) {
                 {arzon ? <Text style={s.eski}>  {money(m.asl_narx)}</Text> : null}
               </Text>
             </View>
-            <Text style={s.qatorJami}>{money(Math.round(Number(m.narxi) * Number(m.soni)))}</Text>
-          </View>
+            <View style={{ alignItems: "flex-end", gap: 2 }}>
+              <Text style={s.qatorJami}>{money(Math.round(Number(m.narxi) * Number(m.soni)))} som</Text>
+              {!!navigation && !!m.product_id && <Text style={s.korish}>Ko'rish ›</Text>}
+            </View>
+          </TouchableOpacity>
         );
       })}
     </View>
@@ -62,8 +74,8 @@ export function Hisob({ o, sotuvchi }: { o: Order; sotuvchi?: boolean }) {
   return (
     <View style={s.hisob}>
       <Qator a="Tovarlar narxi" b={`${money(asl)} som`} />
-      {chegirma > 0 && <Qator a="Chegirma" b={`−${money(chegirma)} som`} yashil />}
-      {promo > 0 && <Qator a={`Promo kod ${o.promo_kod || ""}${o.promo_foiz ? ` (−${o.promo_foiz}%)` : ""}`} b={`−${money(promo)} som`} yashil />}
+      {chegirma > 0 && <Qator a={`Tovar chegirmasi${asl > 0 ? ` (${Math.round((chegirma / asl) * 100)}%)` : ""}`} b={`−${money(Math.round(chegirma))} som`} yashil />}
+      {promo > 0 && <Qator a={`🏷 Promo kod${o.promo_kod ? ` «${o.promo_kod}»` : ""}${o.promo_foiz ? ` — ${o.promo_foiz}% chegirma` : " chegirmasi"}`} b={`−${money(Math.round(promo))} som`} yashil />}
       {yetkazish > 0 && <Qator a="Yetkazib berish" b={`+${money(yetkazish)} som`} />}
       <View style={s.chiziq} />
       <Qator a="Jami" b={`${money(Number(o.jami_narx) + yetkazish)} som`} katta />
@@ -154,6 +166,7 @@ const s = StyleSheet.create({
   narxQator: { color: colors.textMuted, fontSize: font.small },
   eski: { textDecorationLine: "line-through", color: colors.textFaint },
   qatorJami: { color: colors.text, fontWeight: "900", fontSize: font.body },
+  korish: { color: colors.info, fontWeight: "800", fontSize: 11 },
   hisob: { marginTop: 12, padding: 12, borderRadius: radius.md, backgroundColor: colors.bgSoft, gap: 2 },
   qator: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 3, gap: 8 },
   qa: { color: colors.textMuted, fontSize: font.small, flex: 1 },
