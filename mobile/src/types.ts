@@ -87,6 +87,21 @@ export type Order = {
   boshlanish_soati?: string | null;
   mijoz_rad_etdi?: boolean;
   chek_rasm_url?: string | null;
+  store_nomi?: string | null;
+  store_logotip?: string | null;
+  manzil?: string | null;
+  store_tel?: string | null;
+  yaratilgan_vaqt?: string | null;
+  yetkazish_narxi?: number;
+  /** Narx tafsiloti: asl (chegirmasiz) → chegirma → promo → jami. */
+  asl_summa?: number;
+  tovar_summa?: number;
+  chegirma_summa?: number;
+  promo_summa?: number;
+  promo_kod?: string | null;
+  promo_foiz?: number | null;
+  /** Holatlar tarixi {holat: ISO vaqt}. */
+  tarix?: Record<string, string>;
   /** Punktdan olinadigan buyurtma: qayerdan olib ketiladi (punkt yoki do'kon manzili). */
   olish_joyi?: {
     nomi?: string | null; manzil?: string | null; ish_vaqti?: string | null;

@@ -96,13 +96,21 @@ export default function CartScreen({ navigation }: any) {
     const st = stores[id];
     const s = sz(id);
     let tovar = items.reduce((a, l) => a + qatorNarxi(l) * l.soni, 0);
+    // Asl narx (chegirmasiz) — xaridor qancha tejayotganini ko'rsin.
+    const asl = items.reduce((a, l) => {
+      const v = l.variant ? (l.product.variantlar || []).find((x) => x.nomi === l.variant) : null;
+      return a + Math.max(v ? v.narx : l.product.narxi, qatorNarxi(l)) * l.soni;
+    }, 0);
+    const chegirma = Math.max(0, asl - tovar);
+    const tovarChegirmali = tovar;
     if (promoHolat?.ok && promoHolat.store_id === id) tovar *= 1 - promoHolat.chegirma_foizi / 100;
+    const promo = tovarChegirmali - tovar;
     const kafe = st?.turi === "kafe";
-    if (kafe || s.tur === "pickup") return { tovar, kuryer: 0, oldindan: tovar, qoldiq: 0, yarim: false };
+    if (kafe || s.tur === "pickup") return { tovar, asl, chegirma, promo, kuryer: 0, oldindan: tovar, qoldiq: 0, yarim: false };
     const platforma = st?.yetkazish_rejimi === "platforma" || !!s.platformaHudud;
     const zona = (hududlar[`${id}|${platforma ? "p" : "o"}`] || []).find((z) => z.id === s.hududId);
     const kuryer = zona ? Number(zona.narx) : Number(st?.kuryer_narxi || 0);
-    return { tovar, kuryer, oldindan: tovar * 0.5 + kuryer, qoldiq: tovar * 0.5, yarim: true };
+    return { tovar, asl, chegirma, promo, kuryer, oldindan: tovar * 0.5 + kuryer, qoldiq: tovar * 0.5, yarim: true };
   }
 
   const jami = guruhlar.reduce((a, [id, items]) => a + hisob(id, items).oldindan, 0);
@@ -330,7 +338,10 @@ export default function CartScreen({ navigation }: any) {
 
               {/* Narx tafsiloti */}
               <View style={s.narx}>
-                <Row a="Tovar" b={`${money(Math.round(h.tovar))} som`} />
+                <Row a="Tovarlar narxi" b={`${money(Math.round(h.asl))} som`} />
+                {h.chegirma > 0 && <Row a="Chegirma" b={`−${money(Math.round(h.chegirma))} som`} yashil />}
+                {h.promo > 0 && <Row a={`Promo kod (−${promoHolat?.chegirma_foizi}%)`} b={`−${money(Math.round(h.promo))} som`} yashil />}
+                {h.kuryer > 0 && <Row a="Yetkazib berish" b={`+${money(Math.round(h.kuryer))} som`} />}
                 {h.yarim ? (
                   <>
                     <Row a="Oldindan to'lov (50% tovar + kuryer)" b={`${money(Math.round(h.oldindan))} som`} bold />
@@ -375,11 +386,11 @@ export default function CartScreen({ navigation }: any) {
   );
 }
 
-function Row({ a, b, bold }: { a: string; b: string; bold?: boolean }) {
+function Row({ a, b, bold, yashil }: { a: string; b: string; bold?: boolean; yashil?: boolean }) {
   return (
     <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 3, gap: 8 }}>
       <Text style={[s.muted, { flex: 1 }, bold && { color: colors.text, fontWeight: "800" }]}>{a}</Text>
-      <Text style={[{ color: colors.text }, bold && { fontWeight: "900" }]}>{b}</Text>
+      <Text style={[{ color: yashil ? "#16A34A" : colors.text }, bold && { fontWeight: "900" }]}>{b}</Text>
     </View>
   );
 }

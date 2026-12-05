@@ -10,13 +10,16 @@ import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "../ui/Ikonka";
 import { api, money, xatoMatni } from "../api";
 import { colors, radius, spacing, font, border } from "../theme";
-import { Order, qatorMatni } from "../types";
+import { Order } from "../types";
 import { Loader } from "./panels/PanelUI";
 import { useAuth } from "../auth/AuthContext";
 import { Badge, Input, PrimaryButton } from "../ui/Form";
 import { pickImage, uploadImage } from "../upload";
 import { QrKod } from "../ui/QrKod";
-import { googleMapsUrl, openUrl } from "../maps";
+import { googleMapsUrl, openUrl, callPhone } from "../maps";
+import { BuyurtmaYoli, qisqaVaqt } from "../ui/BuyurtmaYoli";
+import { Tovarlar, Hisob, HozirgiHolat } from "../ui/BuyurtmaTarkibi";
+import { DokonLogotip } from "../ui/StoreLogo";
 
 export const HOLAT: Record<string, { t: string; tone: "ok" | "warn" | "bad" | "info" }> = {
   tolov_kutilmoqda: { t: "💳 To'lov kutilmoqda", tone: "warn" },
@@ -29,11 +32,6 @@ export const HOLAT: Record<string, { t: string; tone: "ok" | "warn" | "bad" | "i
   mijoz_rad_etdi: { t: "↩️ Mijoz rad etdi", tone: "bad" },
 };
 export const TUGAGAN = ["topshirildi", "bekor_qilindi", "mijoz_rad_etdi"];
-
-function tolovTuri(o: Order): string {
-  if (o.tolov_turi) return o.tolov_turi;
-  return Number(o.qoldiq_summa || 0) > 0 ? "50% oldindan + 50% qo'liga borganda" : "100% oldindan";
-}
 
 export default function OrdersScreen({ navigation }: any) {
   const { user } = useAuth();
@@ -104,28 +102,38 @@ export default function OrdersScreen({ navigation }: any) {
         }
         renderItem={({ item: o }) => {
           const st = HOLAT[o.holat] || { t: o.holat, tone: "info" as const };
-          const rad = o.holat === "mijoz_rad_etdi" || !!o.mijoz_rad_etdi;
           const tolovKutmoqda = o.holat === "tolov_kutilmoqda";
           const tugagan = TUGAGAN.includes(o.holat);
           return (
             <View style={s.card}>
+              {/* Sarlavha: do'kon, raqam, sana, holat */}
               <View style={s.top}>
-                <Text style={s.id}>Buyurtma #{o.id}</Text>
+                <DokonLogotip uri={o.store_logotip} nomi={o.store_nomi || "?"} size={36} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.dokon} numberOfLines={1}>{o.store_nomi || "Do'kon"}</Text>
+                  <Text style={s.muted}>Buyurtma #{o.id}{o.yaratilgan_vaqt ? ` · ${qisqaVaqt(o.yaratilgan_vaqt)}` : ""}</Text>
+                </View>
                 <Badge text={st.t} tone={st.tone} />
               </View>
-              {(o.mahsulotlar || []).map((m: any, i: number) => (
-                <Text key={i} style={s.item}>• {qatorMatni(m)}</Text>
-              ))}
+
+              {/* Buyurtma yo'li diagrammasi */}
+              <View style={s.yol}><BuyurtmaYoli o={o} /></View>
+              <HozirgiHolat o={o} />
+
+              {/* Nima olinyapti — aniq */}
+              <Text style={s.bolim}>Tovarlar</Text>
+              <Tovarlar o={o} />
+              <Hisob o={o} />
+
               <View style={s.sep} />
-              <Line a="To'lov turi" b={tolovTuri(o)} />
-              <Line a="Jami" b={`${money(o.jami_narx)} som`} />
-              <Line a="Oldindan to'langan" b={`${money(o.oldindan_summa || 0)} som`} />
-              {Number(o.qoldiq_summa || 0) > 0 && <Line a="Qo'liga borganda" b={`${money(o.qoldiq_summa || 0)} som`} bold />}
+              <Line a="Olish usuli" b={o.yetkazish_turi === "kuryer" ? "🚚 Kuryer yetkazadi" : "📦 Punktdan olib ketasiz"} />
               {!!o.hudud_nomi && <Line a="Hudud" b={o.hudud_nomi} />}
               {!!(o.yetkazish_vaqti || o.boshlanish_soati) && <Line a="Yetkazish vaqti" b={String(o.yetkazish_vaqti || o.boshlanish_soati)} />}
-              <Line a="Olish usuli" b={o.yetkazish_turi === "pickup" ? "Punkt / olib ketish" : "Kuryer"} />
+              {!!o.manzil && o.yetkazish_turi === "kuryer" && <Line a="Manzil" b={o.manzil} />}
               {!!o.olish_joyi && !tugagan && o.holat !== "bekor_qilindi" && <OlishJoyi j={o.olish_joyi} tayyor={o.holat === "tayyor"} />}
-              {rad && <Text style={s.refund}>↩️ Mijoz rad etdi — qaytarilgan summa: {money(o.qaytarilgan_summa || 0)} som</Text>}
+              {!!o.store_tel && !tugagan && o.holat !== "bekor_qilindi" && (
+                <TouchableOpacity onPress={() => callPhone(o.store_tel!)}><Text style={s.tel}>📞 Sotuvchiga qo'ng'iroq: {o.store_tel}</Text></TouchableOpacity>
+              )}
               {!!o.kod && !tugagan && (
                 <View style={s.qrBlok}>
                   <QrKod matn={`ARZON:${o.kod}`} olcham={170} />
@@ -144,7 +152,7 @@ export default function OrdersScreen({ navigation }: any) {
                   {!o.sovga_berildi && <Text style={s.sovgaIzoh}>Sovg'a nimaligi — sir 🤫 Shu QR ni do'konga ko'rsating va sovg'angizni oling.</Text>}
                 </View>
               )}
-              {!o.kod && !tolovKutmoqda && o.holat !== "bekor_qilindi" && <Text style={s.muted}>Kod to'lov tasdiqlangach beriladi.</Text>}
+              {tolovKutmoqda && <Text style={s.kodIzoh}>🔒 QR kod to'lov tasdiqlangach shu yerda chiqadi.</Text>}
 
               <View style={s.actions}>
                 {tolovKutmoqda && (
@@ -221,7 +229,12 @@ const s = StyleSheet.create({
   h2: { fontSize: font.h2, fontWeight: "800", color: colors.text, marginBottom: 12 },
   muted: { color: colors.textMuted, fontSize: font.small },
   card: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: 14, ...border.hair },
-  top: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
+  top: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 6 },
+  dokon: { fontWeight: "900", color: colors.text, fontSize: font.h3 },
+  yol: { marginVertical: 8, marginHorizontal: -6 },
+  bolim: { fontWeight: "900", color: colors.text, fontSize: font.body, marginTop: 14, marginBottom: 8 },
+  tel: { color: colors.info, fontWeight: "800", marginTop: 8 },
+  kodIzoh: { color: colors.textMuted, fontSize: font.small, marginTop: 10, textAlign: "center" },
   id: { fontWeight: "900", color: colors.text, fontSize: font.h3 },
   item: { color: colors.text, fontSize: font.body, paddingVertical: 1 },
   sep: { height: 1, backgroundColor: colors.lineSoft, marginVertical: 8 },
