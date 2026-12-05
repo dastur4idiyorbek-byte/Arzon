@@ -4,7 +4,8 @@
  * Backend: POST/DELETE /api/admin/products/{id}/qaynoq.
  */
 import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, Modal, TouchableOpacity, Switch, Alert, TextInput } from "react-native";
+import { View, StyleSheet, Modal, TouchableOpacity, Switch, Alert, TextInput } from "react-native";
+import { Text } from "../../ui/Matn";
 import { api, money, xatoMatni } from "../../api";
 import { colors, radius, spacing, font } from "../../theme";
 import { PrimaryButton } from "../../ui/Form";

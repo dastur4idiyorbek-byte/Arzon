@@ -4,8 +4,9 @@
  * Backend: GET/POST/DELETE /api/products/{id}/sharhlar.
  */
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Modal, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, TouchableOpacity, Modal, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native";
+import { Text } from "./Matn";
+import { Ionicons } from "./Ikonka";
 import { api, xatoMatni } from "../api";
 import { colors, radius, spacing, font, border } from "../theme";
 import { useAuth } from "../auth/AuthContext";

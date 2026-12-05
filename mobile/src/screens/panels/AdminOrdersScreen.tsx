@@ -5,7 +5,8 @@
  *   POST /api/admin/orders/{id}/accept (tayyorlashga qabul), POST /api/admin/orders/{id}/delivered.
  */
 import React, { useCallback, useMemo, useState } from "react";
-import { View, Text, StyleSheet, FlatList, RefreshControl, Alert, Image, TouchableOpacity } from "react-native";
+import { View, StyleSheet, FlatList, RefreshControl, Alert, Image, TouchableOpacity } from "react-native";
+import { Text } from "../../ui/Matn";
 import { useFocusEffect } from "@react-navigation/native";
 import { api, money, xatoMatni } from "../../api";
 import { colors, radius, spacing, font, border } from "../../theme";

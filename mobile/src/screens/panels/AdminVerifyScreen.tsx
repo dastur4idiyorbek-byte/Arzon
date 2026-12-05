@@ -3,7 +3,8 @@
  * Backend: POST /api/admin/stores/{id}/verify-code, POST /api/admin/orders/{id}/delivered.
  */
 import React, { useState } from "react";
-import { Text, StyleSheet, Alert } from "react-native";
+import { StyleSheet, Alert } from "react-native";
+import { Text } from "../../ui/Matn";
 import { api, money, xatoMatni } from "../../api";
 import { colors, font } from "../../theme";
 import { callPhone } from "../../maps";

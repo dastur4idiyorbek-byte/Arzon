@@ -7,8 +7,9 @@
  * Backend: POST /api/checkout, GET /api/stores/{id}, GET /api/hududlar, POST /api/promo/check.
  */
 import React, { useEffect, useMemo, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert, Image } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert, Image } from "react-native";
+import { Text } from "../ui/Matn";
+import { Ionicons } from "../ui/Ikonka";
 import { api, money, xatoMatni } from "../api";
 import { colors, radius, spacing, font, border } from "../theme";
 import { CartLine, Hudud, PickupPoint, StoreDetail, effPrice, rasmUrl, toliqUrl } from "../types";

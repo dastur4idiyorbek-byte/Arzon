@@ -4,8 +4,9 @@
  * ikkala joyda ko'rinish bir xil bo'lsin.
  */
 import React, { useState } from "react";
-import { View, Text, Image, StyleSheet, StyleProp, ViewStyle, ScrollView } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, Image, StyleSheet, StyleProp, ViewStyle, ScrollView } from "react-native";
+import { Text } from "./Matn";
+import { Ionicons } from "./Ikonka";
 import { colors } from "../theme";
 import { toliqUrl } from "../types";
 

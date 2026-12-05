@@ -5,7 +5,8 @@
  *   QaynoqLenta  — kartochka rasmi ustida ixcham qizil lenta + taymer.
  */
 import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, StyleSheet } from "react-native";
+import { Text } from "./Matn";
 import { money } from "../api";
 import { Product } from "../types";
 

@@ -12,8 +12,9 @@
  *   if (key !== null) { ... }   // null = bekor qilindi
  */
 import React, { createContext, useContext, useRef, useState, useCallback } from "react";
-import { View, Text, Modal, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, Modal, ScrollView, TouchableOpacity, StyleSheet } from "react-native";
+import { Text } from "./Matn";
+import { Ionicons } from "./Ikonka";
 import { colors, radius, spacing, font, border } from "../theme";
 
 export type ChooserItem = {

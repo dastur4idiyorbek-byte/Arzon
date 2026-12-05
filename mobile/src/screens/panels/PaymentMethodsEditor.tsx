@@ -1,6 +1,7 @@
 /** To'lov usullari tahrirlagichi — sotuvchi (o'z usullari) va super-admin (platforma usullari) uchun umumiy. */
 import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Image, Switch } from "react-native";
+import { View, StyleSheet, TouchableOpacity, Alert, Image, Switch } from "react-native";
+import { Text } from "../../ui/Matn";
 import { colors, radius, font } from "../../theme";
 import { TolovUsuli, toliqUrl } from "../../types";
 import { Card, Btn, Empty } from "./PanelUI";

@@ -1,7 +1,8 @@
 /** Do'kon profili. Backend: GET /api/stores/{id} (+ /api/stores koordinata), PATCH /api/admin/stores/{id}. */
 import React, { useEffect, useState } from "react";
-import { Alert, Switch, Text, TouchableOpacity, View, StyleSheet, Image, ActivityIndicator } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Alert, Switch, TouchableOpacity, View, StyleSheet, Image, ActivityIndicator } from "react-native";
+import { Text } from "../../ui/Matn";
+import { Ionicons } from "../../ui/Ikonka";
 import { api, xatoMatni } from "../../api";
 import { colors, font } from "../../theme";
 import { StoreDetail, StoreLite, toliqUrl } from "../../types";

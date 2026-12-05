@@ -8,9 +8,10 @@
  * Backend: GET /api/admin/stores.
  */
 import React, { useCallback, useLayoutEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal } from "react-native";
+import { View, StyleSheet, TouchableOpacity, ScrollView, Modal } from "react-native";
+import { Text } from "../../ui/Matn";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons } from "../../ui/Ikonka";
 import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../../api";
 import { colors, radius, spacing, font, border, shadow, tracking } from "../../theme";

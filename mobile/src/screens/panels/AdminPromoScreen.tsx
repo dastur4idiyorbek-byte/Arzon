@@ -3,7 +3,8 @@
  * Backend: POST/GET /api/admin/stores/{id}/promo, DELETE /api/admin/promo/{id}.
  */
 import React, { useCallback, useState } from "react";
-import { View, Text, StyleSheet, Alert, TouchableOpacity } from "react-native";
+import { View, StyleSheet, Alert, TouchableOpacity } from "react-native";
+import { Text } from "../../ui/Matn";
 import { useFocusEffect } from "@react-navigation/native";
 import { api, xatoMatni } from "../../api";
 import { colors, radius, font, border } from "../../theme";

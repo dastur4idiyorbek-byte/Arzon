@@ -4,7 +4,8 @@
  * GET /api/admin/stores/{id}/orders va /products javoblaridan hisoblanadi.
  */
 import React, { useCallback, useMemo, useState } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, StyleSheet } from "react-native";
+import { Text } from "../../ui/Matn";
 import { useFocusEffect } from "@react-navigation/native";
 import { api, money } from "../../api";
 import { colors, font } from "../../theme";

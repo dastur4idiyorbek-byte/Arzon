@@ -3,10 +3,9 @@
  * route.params.product bo'lsa tahrir; bo'lmasa yangi.
  */
 import React, { useEffect, useState } from "react";
-import {
-  View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Alert, Image,
-} from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, TextInput, ScrollView, TouchableOpacity, Alert, Image } from "react-native";
+import { Text } from "../../ui/Matn";
+import { Ionicons } from "../../ui/Ikonka";
 import * as ImagePicker from "expo-image-picker";
 import { api, API_URL, authHeader } from "../../api";
 import { colors, radius, spacing, font } from "../../theme";

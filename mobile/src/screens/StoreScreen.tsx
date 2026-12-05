@@ -7,8 +7,9 @@
  * Backend: GET /api/stores/{id}, GET /api/stores (koordinatalar), GET /api/products.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useWindowDimensions } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, TouchableOpacity, ScrollView, useWindowDimensions } from "react-native";
+import { Text } from "../ui/Matn";
+import { Ionicons } from "../ui/Ikonka";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api";
 import { colors, radius, spacing, font, tracking, border, shadow } from "../theme";

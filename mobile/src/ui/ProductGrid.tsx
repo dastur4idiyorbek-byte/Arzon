@@ -1,7 +1,8 @@
 /** Mahsulot to'ri (2 ustun): Katalog, Taomlar va Magazin sahifasida bir xil ishlatiladi. */
 import React, { useState } from "react";
-import { View, Text, StyleSheet, FlatList, Image, TouchableOpacity, RefreshControl } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, FlatList, Image, TouchableOpacity, RefreshControl } from "react-native";
+import { Text } from "./Matn";
+import { Ionicons } from "./Ikonka";
 import { money } from "../api";
 import { colors, radius, spacing, font, border } from "../theme";
 import { Press } from "./Press";

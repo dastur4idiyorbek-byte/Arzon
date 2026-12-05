@@ -7,7 +7,8 @@
  * ko'rsatadi — hamda xato matnini beradi, shunda muammoni aytish oson bo'ladi.
  */
 import React from "react";
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from "react-native";
+import { View, StyleSheet, ScrollView, TouchableOpacity } from "react-native";
+import { Text } from "./Matn";
 import * as Updates from "expo-updates";
 import { colors, radius, spacing, font, border } from "../theme";
 

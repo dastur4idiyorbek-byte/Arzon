@@ -5,8 +5,9 @@
  * Til va tungi rejim hozircha «tez orada»: ilova matnlari va ranglari hali bitta (o'zbekcha, yorug').
  */
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, ActivityIndicator } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, TouchableOpacity, Alert, ScrollView, ActivityIndicator } from "react-native";
+import { Text } from "../ui/Matn";
+import { Ionicons } from "../ui/Ikonka";
 import { colors, radius, spacing, font, border } from "../theme";
 import { useAuth } from "../auth/AuthContext";
 import { useTelegramAuth } from "../auth/useTelegramAuth";

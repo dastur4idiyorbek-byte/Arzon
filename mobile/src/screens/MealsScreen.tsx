@@ -7,8 +7,9 @@
  * Backend: GET /api/stores (turi=kafe), GET /api/products (taomlar soni uchun).
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, FlatList, RefreshControl } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, TextInput, TouchableOpacity, FlatList, RefreshControl } from "react-native";
+import { Text } from "../ui/Matn";
+import { Ionicons } from "../ui/Ikonka";
 import { api } from "../api";
 import { colors, radius, spacing, font, tracking, border, shadow } from "../theme";
 import { SkeletonCatalog } from "../ui/Skeleton";

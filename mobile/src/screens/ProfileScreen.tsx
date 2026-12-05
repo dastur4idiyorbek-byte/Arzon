@@ -10,10 +10,11 @@
  * Backend: GET/PATCH /api/auth/me, GET /api/orders, GET /api/super-admin/seller-requests/mine.
  */
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Image, ActivityIndicator, Modal } from "react-native";
+import { View, StyleSheet, TouchableOpacity, Alert, ScrollView, Image, ActivityIndicator, Modal } from "react-native";
+import { Text } from "../ui/Matn";
 import * as SecureStore from "expo-secure-store";
 import { useFocusEffect } from "@react-navigation/native";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons } from "../ui/Ikonka";
 import * as Clipboard from "expo-clipboard";
 import { api, xatoMatni } from "../api";
 import { colors, radius, spacing, font, tracking, border, shadow } from "../theme";

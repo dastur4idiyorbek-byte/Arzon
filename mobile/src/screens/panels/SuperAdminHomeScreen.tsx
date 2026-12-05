@@ -5,8 +5,9 @@
  * Backend: /api/super-admin/* (routers/super_admin.py).
  */
 import React, { useCallback, useEffect, useState } from "react";
-import { View, Text, StyleSheet, Alert, Image, TouchableOpacity, Switch, ScrollView } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, Alert, Image, TouchableOpacity, Switch, ScrollView } from "react-native";
+import { Text } from "../../ui/Matn";
+import { Ionicons } from "../../ui/Ikonka";
 import { api, authHeader, money, xatoMatni } from "../../api";
 import { colors, radius, spacing, font, border } from "../../theme";
 import { TolovUsuli, toliqUrl } from "../../types";
