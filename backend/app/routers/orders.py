@@ -119,6 +119,7 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db), user: User
 
         total = _money(0)
         product_json = []
+        promo_info = None
         for product, item in lines:
             if product.variantlar:
                 vnarx = variant_narxi(product, item.variant)
@@ -130,7 +131,11 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db), user: User
             if product.qadam and product.qadam > 1 and item.soni < product.qadam:
                 raise HTTPException(400, f"'{product.nomi}' kamida {product.qadam} {product.birlik or 'dona'} sotiladi.")
             total += price * item.soni
-            qator = {"product_id": product.id, "nomi": product.nomi, "narxi": float(price), "soni": item.soni}
+            # asl_narx — chegirmalarsiz narx: xaridor qancha tejaganini ko'rsin.
+            asl = next((float(v.get("narx") or 0) for v in (product.variantlar or []) if v.get("nomi") == item.variant), None) \
+                if product.variantlar else float(product.narxi)
+            qator = {"product_id": product.id, "nomi": product.nomi, "narxi": float(price), "soni": item.soni,
+                     "asl_narx": asl if asl is not None else float(price), "rasm_url": product.rasm_url}
             # Sotuvchi aniq nima tayyorlashini bilsin: tanlangan o'lcham, rang, variant va birlik.
             for k in ("olcham", "rang", "variant"):
                 if getattr(item, k):
@@ -143,8 +148,10 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db), user: User
             promo = db.scalar(select(PromoCode).where(PromoCode.store_id == store_id,
                                                        PromoCode.kod == payload.promo_kod.strip()))
             if promo and (promo.muddat is None or _as_aware(promo.muddat) >= _now()):
+                oldin = total
                 total = (total * _money(100 - promo.chegirma_foizi) / _money(100)).quantize(Decimal("0.01"))
                 promo.ishlatilish_soni += 1
+                promo_info = (promo.kod, promo.chegirma_foizi, oldin - total)
 
         delivery_type = payload.yetkazish_turi
         pickup_point_id = None
@@ -188,6 +195,8 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db), user: User
             qoldiq = (total - total * Decimal("0.5")).quantize(Decimal("0.01"))
 
         order = Order(store_id=store_id, user_id=user.id, mahsulotlar=product_json,
+                      promo_kod=promo_info[0] if promo_info else None, promo_foiz=promo_info[1] if promo_info else None,
+                      promo_summa=float(promo_info[2]) if promo_info else None,
                       jami_narx=float(total), holat="tolov_kutilmoqda", kod=_new_order_code(db),
                       yetkazish_turi=delivery_type,
                       manzil=payload.manzil.strip() if payload.manzil else None,
@@ -221,7 +230,7 @@ def _order_out(db: Session, o: Order, stores: dict, zones: dict, sovgalar: dict 
     vaqt = (zone.vaqt_oraligi if zone and zone.vaqt_oraligi else o.boshlanish_soati)
     return {"id": o.id, "store_id": o.store_id, "store_nomi": store.nomi if store else None,
             "jami_narx": float(o.jami_narx), "holat": o.holat,
-            "kod": o.kod if o.tolov_holati == "tasdiqlandi" else "", "mahsulotlar": o.mahsulotlar,
+            "kod": o.kod if o.tolov_holati == "tasdiqlandi" else "",
             "yetkazish_turi": o.yetkazish_turi, "oldindan_summa": float(o.oldindan_summa),
             "qoldiq_summa": float(o.qoldiq_summa), "qaytarilgan_summa": float(o.qaytarilgan_summa),
             "yetkazish_narxi": float(o.yetkazish_narxi or 0), "tolov_holati": o.tolov_holati,
@@ -232,7 +241,33 @@ def _order_out(db: Session, o: Order, stores: dict, zones: dict, sovgalar: dict 
             "olish_joyi": olish_joyi(db, o, store),
             # 🎁 Sovg'a: nimaligi aytilmaydi — mijoz kodni do'konga ko'rsatadi.
             "sovga_kodi": sovga.kod if sovga else None, "sovga_berildi": bool(sovga and sovga.holat == "berildi"),
-            "yaratilgan_vaqt": o.yaratilgan_vaqt.isoformat() if o.yaratilgan_vaqt else None}
+            "yaratilgan_vaqt": o.yaratilgan_vaqt.isoformat() if o.yaratilgan_vaqt else None,
+            **narx_tafsiloti(db, o),
+            "promo_kod": o.promo_kod, "promo_foiz": o.promo_foiz,
+            "tarix": {**(o.tarix or {}), **({"tasdiqlandi": _as_aware(o.tasdiqlangan_vaqt).isoformat()}
+                      if o.tasdiqlangan_vaqt and o.tolov_holati == "tasdiqlandi" and "tasdiqlandi" not in (o.tarix or {}) else {})},
+            "store_tel": store.tel if store else None, "store_logotip": store.logotip if store else None}
+
+
+def narx_tafsiloti(db: Session, o: Order) -> dict:
+    """Xaridor uchun aniq hisob: asl narx → chegirma → promo kod → yetkazish → jami.
+    Eski buyurtmalarda asl narx/rasm yozilmagan bo'lsa — mahsulotning o'zidan olinadi."""
+    qatorlar, asl, tovar = [], 0.0, 0.0
+    for m in (o.mahsulotlar or []):
+        q = dict(m)
+        if q.get("asl_narx") is None or not q.get("rasm_url"):
+            p = db.get(Product, q.get("product_id")) if q.get("product_id") else None
+            if p is not None and not q.get("rasm_url"):
+                q["rasm_url"] = p.rasm_url
+            if q.get("asl_narx") is None:
+                q["asl_narx"] = q.get("narxi")
+        soni = int(q.get("soni") or 0)
+        asl += float(q.get("asl_narx") or 0) * soni
+        tovar += float(q.get("narxi") or 0) * soni
+        qatorlar.append(q)
+    promo = float(o.promo_summa or 0)
+    return {"mahsulotlar": qatorlar, "asl_summa": round(asl, 2), "tovar_summa": round(tovar, 2),
+            "chegirma_summa": round(max(0.0, asl - tovar), 2), "promo_summa": round(promo, 2)}
 
 
 @router.get("/orders")

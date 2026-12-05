@@ -1,6 +1,6 @@
 """ARZON 2.0 SQLAlchemy models (native-user identity, subscription commerce)."""
 from datetime import datetime, timezone
-from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import event, JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, LargeBinary, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
@@ -253,6 +253,18 @@ class Order(Base):
     hudud_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     hudud_nomi: Mapped[str | None] = mapped_column(String(255), nullable=True)
     boshlanish_soati: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    # Promo kod: qaysi kod, necha foiz va qancha so'm kamaydi (xaridor narx tafsilotini ko'rsin).
+    promo_kod: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    promo_foiz: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    promo_summa: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # Holatlar tarixi {holat: ISO vaqt} — xaridordagi «buyurtma yo'li» diagrammasi uchun. Avtomatik yoziladi.
+    tarix: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+@event.listens_for(Order.holat, "set")
+def _holat_tarixi(target: "Order", value, oldvalue, initiator):
+    if value and value != oldvalue:
+        target.tarix = {**(target.tarix or {}), value: _now().isoformat()}
 
 
 class PromoCode(Base):

@@ -397,6 +397,7 @@ def store_orders(store_id: int, holat: str | None = None, admin_id: int = Depend
     query = select(Order).where(Order.store_id == store_id).order_by(Order.id.desc())
     if holat:
         query = query.where(Order.holat == holat)
+    from .orders import narx_tafsiloti
     result = []
     for o in db.scalars(query).all():
         buyer = db.get(User, o.user_id)
@@ -407,7 +408,9 @@ def store_orders(store_id: int, holat: str | None = None, admin_id: int = Depend
             "yetkazish_rejimi": o.yetkazish_rejimi, "manzil": o.manzil, "hudud_nomi": o.hudud_nomi,
             "chek_rasm_url": o.chek_rasm_url, "ai_ochigan_summa": float(o.ai_ochigan_summa) if o.ai_ochigan_summa is not None else None,
             "ai_xulosasi": o.ai_xulosasi, "mijoz_ism": buyer.ism if buyer else None, "mijoz_tel": buyer.tel if buyer else None,
-            "yaratilgan_vaqt": o.yaratilgan_vaqt.isoformat() if o.yaratilgan_vaqt else None})
+            "yaratilgan_vaqt": o.yaratilgan_vaqt.isoformat() if o.yaratilgan_vaqt else None,
+            "promo_kod": o.promo_kod, "tarix": o.tarix or {},
+            **narx_tafsiloti(db, o)})  # rasm, variant, asl narx — sotuvchi ham aniq ko'rsin
     return result
 
 

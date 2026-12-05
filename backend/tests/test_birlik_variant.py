@@ -51,5 +51,29 @@ def test_sold_by_ml_with_minimum_step(client):
         "items": [{"product_id": pid, "soni": 30, "olcham": "M", "rang": "qora"}], "yetkazish_turi": "pickup"}).json()["buyurtmalar"][0]
     assert o["jami_narx"] == 2400
     line = next(x for x in client.get("/api/orders", headers=buyer).json() if x["id"] == o["id"])["mahsulotlar"][0]
-    assert line == {"product_id": pid, "nomi": "Atir quyma", "narxi": 80, "soni": 30,
-                                        "olcham": "M", "rang": "qora", "birlik": "ml"}
+    assert {k: line[k] for k in ("product_id", "nomi", "narxi", "soni", "olcham", "rang", "birlik", "asl_narx")} == {
+        "product_id": pid, "nomi": "Atir quyma", "narxi": 80, "soni": 30, "olcham": "M", "rang": "qora", "birlik": "ml", "asl_narx": 80}
+
+
+def test_order_shows_full_price_breakdown_and_timeline(client):
+    from backend.app.database import SessionLocal
+    from backend.app.models import Order, PromoCode
+    seller, buyer, sid = _setup(client)
+    pid = client.post(f"/api/admin/stores/{sid}/products", headers=seller, json={
+        "nomi": "Black Oud", "narxi": 800, "skidka_foizi": 10, "rasm_url": "/media/db/7"}).json()["id"]
+    with SessionLocal() as db:
+        db.add(PromoCode(store_id=sid, kod="YOZ5", chegirma_foizi=5)); db.commit()
+    oid = client.post("/api/checkout", headers=buyer, json={
+        "items": [{"product_id": pid, "soni": 1}], "yetkazish_turi": "pickup", "promo_kod": "YOZ5"}).json()["buyurtmalar"][0]["id"]
+    o = next(x for x in client.get("/api/orders", headers=buyer).json() if x["id"] == oid)
+    assert (o["asl_summa"], o["chegirma_summa"], o["tovar_summa"], o["promo_summa"], o["jami_narx"]) == (800, 80, 720, 36, 684)
+    assert o["promo_kod"] == "YOZ5" and o["promo_foiz"] == 5
+    assert o["mahsulotlar"][0]["rasm_url"] == "/media/db/7"
+    assert "tolov_kutilmoqda" in o["tarix"]
+    with SessionLocal() as db:
+        x = db.get(Order, oid); x.tolov_holati = "tasdiqlandi"; x.holat = "yangi"; db.commit()
+    client.post(f"/api/admin/orders/{oid}/accept", headers=seller)
+    client.post(f"/api/admin/orders/{oid}/tayyor", headers=seller)
+    client.post(f"/api/admin/orders/{oid}/delivered", headers=seller)
+    o = next(x for x in client.get("/api/orders", headers=buyer).json() if x["id"] == oid)
+    assert {"yangi", "tayyorlanmoqda", "tayyor", "topshirildi"} <= set(o["tarix"])

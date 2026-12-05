@@ -11,7 +11,9 @@ import { Ionicons } from "../ui/Ikonka";
 import * as Clipboard from "expo-clipboard";
 import { api, money, xatoMatni } from "../api";
 import { colors, radius, spacing, font, border } from "../theme";
-import { TolovUsuli, toliqUrl } from "../types";
+import { Order, TolovUsuli, toliqUrl } from "../types";
+import { BuyurtmaYoli } from "../ui/BuyurtmaYoli";
+import { Tovarlar, Hisob } from "../ui/BuyurtmaTarkibi";
 import { Loader } from "./panels/PanelUI";
 import { pickImage, uploadChek, Picked } from "../upload";
 import { PrimaryButton } from "../ui/Form";
@@ -32,6 +34,7 @@ export default function OrderPaymentScreen({ route, navigation }: any) {
   const [chek, setChek] = useState<Picked | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [buyurtma, setBuyurtma] = useState<Order | null>(null);
 
   const load = useCallback(async () => {
     const { ok, data } = await api<{ oldindan_summa: number; tolov_usullari: TolovUsuli[] }>(`/api/orders/${orderId}/tolov-usullari`);
@@ -39,6 +42,9 @@ export default function OrderPaymentScreen({ route, navigation }: any) {
       setSumma(Number(data.oldindan_summa));
       setUsullar((data.tolov_usullari || []).filter((x) => x.faol !== false));
     }
+    // Nima uchun to'layotgani: buyurtma tarkibi va hisob.
+    const b = await api<Order[]>("/api/orders");
+    if (b.ok && Array.isArray(b.data)) setBuyurtma(b.data.find((x) => x.id === orderId) || null);
     setLoading(false);
   }, [orderId]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -67,8 +73,16 @@ export default function OrderPaymentScreen({ route, navigation }: any) {
 
   return (
     <ScrollView style={s.container} contentContainerStyle={{ padding: spacing.lg, paddingBottom: 40 }}>
+      {!!buyurtma && (
+        <View style={s.buyurtma}>
+          <Text style={s.buyurtmaSarlavha}>{buyurtma.store_nomi || "Do'kon"} · Buyurtma #{buyurtma.id}</Text>
+          <View style={{ marginHorizontal: -6, marginVertical: 6 }}><BuyurtmaYoli o={buyurtma} /></View>
+          <Tovarlar o={buyurtma} />
+          <Hisob o={buyurtma} />
+        </View>
+      )}
       <View style={s.summaCard}>
-        <Text style={s.summaLabel}>Oldindan to'lanadigan summa</Text>
+        <Text style={s.summaLabel}>Hozir o'tkaziladigan summa</Text>
         <Text style={s.summaVal}>{money(summa)} som</Text>
         <Text style={s.kod}>🔒 Buyurtma kodi to'lov tasdiqlangach beriladi</Text>
       </View>
@@ -130,6 +144,8 @@ export default function OrderPaymentScreen({ route, navigation }: any) {
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bgSoft },
+  buyurtma: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: spacing.lg, marginBottom: spacing.md, ...border.hair },
+  buyurtmaSarlavha: { fontWeight: "900", color: colors.text, fontSize: font.h3 },
   summaCard: { backgroundColor: colors.bg, borderRadius: radius.lg, padding: spacing.lg, alignItems: "center", gap: 4, ...border.hair },
   summaLabel: { color: colors.textMuted, fontSize: font.small },
   summaVal: { fontSize: 32, fontWeight: "900", color: colors.gold },
