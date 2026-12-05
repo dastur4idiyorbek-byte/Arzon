@@ -4,7 +4,8 @@
  *   0. Tarif tanlash: har bir tarif (Lite / Pro / Kafe) haqida qisqa ma'lumot va farqlari.
  *   LITE:  Shaxsiy ma'lumot (F.I.Sh., email — ixtiyoriy) → Pasport (oldi/orqa, galereyadan)
  *          → Selfi pasport bilan (faqat kamera, «online») → To'lov + chek → «Tasdiqlashni kuting».
- *   PRO / KAFE: Shaxsiy → Pasport → Selfi → Magazin (nomi, egasi, manzil, ish vaqti, telefon)
+ *   PRO:  Shaxsiy → Pasport → Selfi → «Magazin yoki Oshxona» tanlovi → Magazin/Oshxona ma'lumotlari
+ *         (nomi, egasi, manzil, ish vaqti, telefon)
  *          → Rasm va logotip (ixtiyoriy; logotip bo'lmasa — bosh harflar) → To'lov + chek → kutish.
  *   Do'kon panelidan: «yangilash» — faqat to'lov; «pro_otish» — Magazin → Rasmlar → To'lov.
  *
@@ -31,14 +32,15 @@ import { joriyJoy } from "../location";
 
 const TG = "#229ED9";
 type Sorov = { id: number; sorov_turi: string; tarif_turi: string; dokon_nomi: string; holat: string; chek_rasm_url: string | null };
-type Qadam = "tanlash" | "shaxs" | "pasport" | "selfi" | "dokon" | "rasmlar" | "tolov" | "yuborildi";
+type Qadam = "tanlash" | "shaxs" | "pasport" | "selfi" | "tur" | "dokon" | "rasmlar" | "tolov" | "yuborildi";
+type DokonTuri = "magazin" | "kafe";
 
 const HOLAT: Record<string, [string, "ok" | "warn" | "bad"]> = {
   kutilmoqda: ["⏳ Ko'rib chiqilmoqda", "warn"], tasdiqlandi: ["✅ Tasdiqlandi", "ok"], rad_etildi: ["❌ Rad etildi", "bad"],
 };
 
 const QADAM_NOMI: Record<Qadam, string> = {
-  tanlash: "Obunani tanlang", shaxs: "Shaxsiy ma'lumot", pasport: "Pasport", selfi: "Pasport bilan selfi",
+  tanlash: "Obunani tanlang", shaxs: "Shaxsiy ma'lumot", pasport: "Pasport", selfi: "Pasport bilan selfi", tur: "Nima ochmoqchisiz?",
   dokon: "Magazin ma'lumotlari", rasmlar: "Rasm va logotip", tolov: "Obuna to'lovi", yuborildi: "Yuborildi",
 };
 
@@ -61,6 +63,7 @@ function qadamlar(turi: string, sorovTuri: string): Qadam[] {
   const toliq = turi === "pro" || turi === "kafe";
   if (sorovTuri === "yangilash") return ["tolov"];
   if (sorovTuri === "pro_otish") return ["dokon", "rasmlar", "tolov"];
+  if (turi === "pro") return ["shaxs", "pasport", "selfi", "tur", "dokon", "rasmlar", "tolov"];
   return toliq ? ["shaxs", "pasport", "selfi", "dokon", "rasmlar", "tolov"] : ["shaxs", "pasport", "selfi", "tolov"];
 }
 
@@ -157,7 +160,10 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
   }, [user]);
 
   const turi = tarif?.turi || "lite";
-  const kafe = turi === "kafe";
+  // Pro ichida «Magazin yoki Oshxona» tanlanadi; yangilashda — mavjud do'kon turi.
+  const [dokonTuri, setDokonTuri] = useState<DokonTuri | null>(
+    parSorov === "yangilash" && user?.obunalar?.[0]?.turi === "kafe" ? "kafe" : null);
+  const kafe = turi === "kafe" || dokonTuri === "kafe";
   const royxat = useMemo(() => qadamlar(turi, sorovTuri), [turi, sorovTuri]);
   const indeks = royxat.indexOf(qadam);
 
@@ -216,6 +222,7 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
       case "shaxs": return fish.trim().length < 3 ? "Ism va familiyangizni kiriting." : null;
       case "pasport": return !oldi || !orqa ? "Pasportning oldi va orqa rasmini yuklang." : null;
       case "selfi": return !selfi ? "Pasportni ushlab, kamera orqali selfi oling." : null;
+      case "tur": return !dokonTuri ? "Magazin yoki oshxonani tanlang." : null;
       case "dokon":
         if (!dokonNomi.trim()) return `${kafe ? "Oshxona" : "Magazin"} nomini kiriting.`;
         if (!manzil.trim()) return "Manzilni kiriting.";
@@ -233,6 +240,9 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
   function tanla(t: Tarif, st: string) {
     setSorovTuri(st);
     setTarif(t);
+    // Lite — faqat magazin; Pro'da tanlov «tur» qadamida qilinadi.
+    if (t.turi !== "pro") setDokonTuri(t.turi === "kafe" ? "kafe" : "magazin");
+    else if (st !== "yangi") setDokonTuri(null);
     setQadam(qadamlar(t.turi, st)[0]);
   }
 
@@ -384,6 +394,39 @@ export default function BecomeSellerScreen({ route, navigation }: any) {
           </View>
         )}
 
+        {qadam === "tur" && (
+          <View style={{ gap: spacing.md }}>
+            <Text style={s.izoh}>Pro tarifida magazin ham, oshxona ham ochish mumkin. Keyingi qadamlar tanlovingizga moslashadi.</Text>
+            {([
+              ["magazin", "storefront", colors.brand, colors.brandSoft, "Magazin", "Kiyim, texnika, uy-ro'zg'or va boshqa tovarlar",
+                ["Katalog tepasida magazin kartochkangiz", "Alohida magazin sahifasi", "O'lcham, rang, chegirma bilan tovarlar"]],
+              ["kafe", "restaurant", colors.store, colors.storeSoft, "Oshxona / Kafe", "Taomlar, ichimliklar, fast-food",
+                ["«Taomlar» bo'limida oshxonangiz kartochkasi", "Menyu, porsiya, tayyorlanish vaqti", "Ochiq/Yopiq holatini o'zingiz boshqarasiz"]],
+            ] as const).map(([key, ikon, rang, fon, nom, izoh, bandlar]) => {
+              const on = dokonTuri === key;
+              return (
+                <TouchableOpacity key={key} activeOpacity={0.85} onPress={() => setDokonTuri(key)}
+                  style={[s.karta, s.turKarta, on && { borderColor: rang, borderWidth: 2 }]}>
+                  <View style={s.turBosh}>
+                    <View style={[s.turIkon, { backgroundColor: fon }]}><Ionicons name={ikon} size={26} color={rang} /></View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.turNom}>{nom}</Text>
+                      <Text style={s.izoh}>{izoh}</Text>
+                    </View>
+                    <Ionicons name={on ? "radio-button-on" : "radio-button-off"} size={24} color={on ? rang : colors.textFaint} />
+                  </View>
+                  {bandlar.map((b) => (
+                    <View key={b} style={s.turBand}>
+                      <Ionicons name="checkmark" size={15} color={rang} />
+                      <Text style={s.turBandText}>{b}</Text>
+                    </View>
+                  ))}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
         {qadam === "dokon" && (
           <View style={s.karta}>
             <Input label={`${kafe ? "Oshxona" : "Magazin"} nomi`} value={dokonNomi} onChangeText={setDokonNomi} placeholder={kafe ? "Masalan: Lavash House" : "Masalan: Zamon Moda"} />
@@ -474,6 +517,12 @@ const s = StyleSheet.create({
   katta: { fontSize: font.h1, fontWeight: "900", color: colors.text, letterSpacing: tracking.h1, marginBottom: 6 },
   sarlavha: { fontSize: font.h2, fontWeight: "900", color: colors.text },
   izoh: { color: colors.textMuted, fontSize: font.small },
+  turKarta: { marginBottom: 0, gap: 6 },
+  turBosh: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 4 },
+  turIkon: { width: 52, height: 52, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  turNom: { fontSize: font.h3, fontWeight: "900", color: colors.text },
+  turBand: { flexDirection: "row", alignItems: "center", gap: 8, marginLeft: 4 },
+  turBandText: { flex: 1, color: colors.text, fontSize: font.small + 1 },
   arizaQator: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.bg, borderRadius: 18, padding: spacing.md, marginBottom: spacing.sm, ...border.hair },
   arizaNom: { fontWeight: "800", color: colors.text, fontSize: font.body },
   bolim: { fontSize: font.small, fontWeight: "800", color: colors.textMuted, letterSpacing: 0.6, textTransform: "uppercase", marginBottom: spacing.sm, marginLeft: 4 },

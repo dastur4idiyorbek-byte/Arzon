@@ -242,7 +242,7 @@ export default function ProfileScreen({ navigation }: any) {
     : `${asosiy.dokon_nomi} · tovarlar, buyurtmalar`;
   const sotuvchiIzoh = ariza?.holat === "kutilmoqda" ? "⏳ Arizangiz ko'rib chiqilmoqda"
     : ariza?.holat === "rad_etildi" ? "❌ Oxirgi ariza rad etildi — qayta yuboring"
-    : user.telegram_id ? "Lite yoki Pro obuna bilan do'kon oching" : "Avval Telegramni ulang";
+    : user.telegram_id ? "Magazin yoki oshxona oching (Lite / Pro)" : "Avval Telegramni ulang";
 
   return (
     <View style={s.container}>

@@ -16,6 +16,7 @@ import { Press } from "../ui/Press";
 import { Product, StoreLite } from "../types";
 import { useCart } from "../cart/CartContext";
 import { DokonLogotip, DokonRasmi } from "../ui/StoreLogo";
+import { useAuth } from "../auth/AuthContext";
 
 const LOGO = 44;
 
@@ -47,6 +48,19 @@ function OshxonaKarta({ k, soni, onPress }: { k: StoreLite; soni: number; onPres
 }
 
 export default function MealsScreen({ navigation }: any) {
+  const { user } = useAuth();
+  // Oshxona ochish taklifi: do'koni bo'lmaganlarga ro'yxat oxirida.
+  const taklif = !user?.obunalar?.length && (
+    <TouchableOpacity style={s.taklif} activeOpacity={0.85}
+      onPress={() => navigation.navigate(user ? "BecomeSeller" : "Login")}>
+      <View style={s.taklifIkon}><Ionicons name="restaurant" size={22} color={colors.store} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.taklifNom}>Oshxonangiz bormi?</Text>
+        <Text style={s.taklifIzoh}>Pro obuna bilan taomlaringizni ARZON'da soting</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.store} />
+    </TouchableOpacity>
+  );
   const { count } = useCart();
   const [kafelar, setKafelar] = useState<StoreLite[]>([]);
   const [taomSoni, setTaomSoni] = useState<Record<number, number>>({});
@@ -117,6 +131,7 @@ export default function MealsScreen({ navigation }: any) {
           keyExtractor={(k, i) => (k ? String(k.id) : `bosh${i}`)}
           numColumns={2}
           ListHeaderComponent={header}
+          ListFooterComponent={taklif || null}
           columnWrapperStyle={s.qator}
           contentContainerStyle={s.royxat}
           ListEmptyComponent={
@@ -139,6 +154,10 @@ export default function MealsScreen({ navigation }: any) {
 }
 
 const s = StyleSheet.create({
+  taklif: { flexDirection: "row", alignItems: "center", gap: 12, marginHorizontal: spacing.lg, marginTop: spacing.md, padding: spacing.md, borderRadius: 18, backgroundColor: colors.storeSoft },
+  taklifIkon: { width: 42, height: 42, borderRadius: 13, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" },
+  taklifNom: { fontWeight: "900", color: colors.text, fontSize: font.body },
+  taklifIzoh: { color: colors.textMuted, fontSize: font.small, marginTop: 1 },
   container: { flex: 1, backgroundColor: colors.bgSoft },
   top: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",

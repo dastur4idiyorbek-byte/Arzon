@@ -101,8 +101,11 @@ def create_seller_request(
     payload.tarif_turi = (payload.tarif_turi or "").strip().lower()
     if payload.tarif_turi not in ("lite", "pro", "kafe"):
         raise HTTPException(400, "tarif_turi lite, pro yoki kafe bo'lishi kerak.")
-    if (payload.dokon_turi == "kafe") != (payload.tarif_turi == "kafe"):
-        raise HTTPException(400, "Kafe do'koni faqat 'kafe' tarifi bilan ochiladi.")
+    # Oshxona Pro tarifida ochiladi (Pro ichida «Magazin yoki Oshxona» tanlanadi). Eski «kafe» tarifi ham ishlaydi.
+    if payload.dokon_turi == "kafe" and payload.tarif_turi == "lite":
+        raise HTTPException(400, "Oshxona faqat Pro tarifida ochiladi.")
+    if payload.tarif_turi == "kafe" and payload.dokon_turi != "kafe":
+        raise HTTPException(400, "Kafe tarifi faqat oshxona uchun.")
     data = {k: (v.strip() if isinstance(v, str) else v) for k, v in payload.model_dump().items()}
     data = {k: (v or None) if isinstance(v, str) else v for k, v in data.items()}
     if not data["fish"]:
@@ -137,6 +140,7 @@ def seller_requests(db: Session = Depends(get_db), _: User = Depends(require_sup
     return [{
         "id": r.id,
         "user_id": r.user_id,
+        "sana": _as_aware(r.yaratilgan_vaqt).isoformat() if r.yaratilgan_vaqt else None,
         "sorov_turi": r.sorov_turi,
         "tarif_turi": r.tarif_turi,
         "dokon_turi": r.dokon_turi,

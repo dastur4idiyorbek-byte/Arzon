@@ -6,6 +6,7 @@
  */
 import React, { useCallback, useEffect, useState } from "react";
 import { View, Text, StyleSheet, Alert, Image, TouchableOpacity, Switch, ScrollView } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { api, authHeader, money, xatoMatni } from "../../api";
 import { colors, radius, spacing, font, border } from "../../theme";
 import { TolovUsuli, toliqUrl } from "../../types";
@@ -55,64 +56,117 @@ function MaxfiyRasm({ url, label }: { url?: string | null; label: string }) {
 function Arizalar() {
   const { data, loading, reload } = useList("/api/super-admin/seller-requests");
   const [busy, setBusy] = useState(false);
-  const TUR: Record<string, string> = { yangi: "Yangi do'kon", yangilash: "Obunani yangilash", pro_otish: "Pro ga o'tish" };
-  const HOLAT: Record<string, [string, "ok" | "warn" | "bad"]> = {
-    kutilmoqda: ["⏳ Kutilmoqda", "warn"], tasdiqlandi: ["✅ Tasdiqlandi", "ok"], rad_etildi: ["❌ Rad etildi", "bad"],
-  };
+  const [ochiq, setOchiq] = useState<number | null>(null);
+  const [filtr, setFiltr] = useState<string | null>(null);
   async function qaror(r: any, holat: "tasdiqlandi" | "rad_etildi") {
     setBusy(true);
     const ok = await qil(`/api/super-admin/seller-requests/${r.id}/decision`, "POST", { holat }, holat === "tasdiqlandi" ? "Tasdiqlandi" : "Rad etildi");
     setBusy(false);
-    if (ok) reload();
+    if (ok) { setOchiq(null); reload(); }
   }
   if (loading) return <Loader />;
   if (!data.length) return <Empty text="Ariza yo'q." />;
+  const soni = (h: string) => data.filter((r: any) => r.holat === h).length;
+  // Boshida: kutilayotganlar bo'lsa — faqat ular, aks holda hammasi.
+  const joriy = filtr ?? (soni("kutilmoqda") ? "kutilmoqda" : "hammasi");
+  const royxat = joriy === "hammasi" ? data : data.filter((r: any) => r.holat === joriy);
   return (
     <>
-      {data.map((r: any) => {
-        const h = HOLAT[r.holat] || [r.holat, "warn" as const];
-        return (
-          <Card key={r.id}>
-            <View style={s.head}>
-              <Text style={s.h3}>#{r.id} · {r.dokon_nomi}</Text>
-              <Badge text={h[0]} tone={h[1]} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filtrlar}>
+        {([["kutilmoqda", "Kutilmoqda"], ["tasdiqlandi", "Tasdiqlangan"], ["rad_etildi", "Rad etilgan"], ["hammasi", "Hammasi"]] as const)
+          .map(([k, nom]) => {
+            const on = joriy === k;
+            const n = k === "hammasi" ? data.length : soni(k);
+            return (
+              <TouchableOpacity key={k} onPress={() => setFiltr(k)} style={[s.filtr, on && s.filtrOn]}>
+                <Text style={[s.filtrText, on && { color: "#fff" }]}>{nom} · {n}</Text>
+              </TouchableOpacity>
+            );
+          })}
+      </ScrollView>
+      {!royxat.length && <Empty text="Bu bo'limda ariza yo'q." />}
+      {royxat.map((r: any) => (
+        <ArizaKarta key={r.id} r={r} ochiq={ochiq === r.id} busy={busy}
+          onToggle={() => setOchiq((v) => (v === r.id ? null : r.id))} onQaror={(h) => qaror(r, h)} />
+      ))}
+    </>
+  );
+}
+
+const ARIZA_TUR: Record<string, string> = { yangi: "Yangi", yangilash: "Uzaytirish", pro_otish: "Pro'ga o'tish" };
+const ARIZA_HOLAT: Record<string, [string, "ok" | "warn" | "bad"]> = {
+  kutilmoqda: ["⏳ Kutilmoqda", "warn"], tasdiqlandi: ["✅ Tasdiqlandi", "ok"], rad_etildi: ["❌ Rad etildi", "bad"],
+};
+
+/** Yig'ilgan ariza: bitta qator. Strelka bosilsa — barcha ma'lumot, rasmlar va qaror tugmalari ochiladi. */
+function ArizaKarta({ r, ochiq, busy, onToggle, onQaror }: {
+  r: any; ochiq: boolean; busy: boolean; onToggle: () => void; onQaror: (h: "tasdiqlandi" | "rad_etildi") => void;
+}) {
+  const h = ARIZA_HOLAT[r.holat] || [r.holat, "warn" as const];
+  const kafe = r.dokon_turi === "kafe";
+  const toliq = r.tarif_turi === "pro" || r.tarif_turi === "kafe";
+  const qator = (ikon: string, matn?: string | null) => (matn ? <Text style={s.muted}>{ikon} {matn}</Text> : null);
+  return (
+    <View style={[s.ariza, ochiq && s.arizaOchiq]}>
+      <TouchableOpacity style={s.arizaBosh} onPress={onToggle} activeOpacity={0.7}>
+        <View style={[s.arizaIkon, { backgroundColor: kafe ? colors.storeSoft : colors.brandSoft }]}>
+          <Ionicons name={kafe ? "restaurant" : "storefront"} size={20} color={kafe ? colors.store : colors.brand} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={s.arizaNom} numberOfLines={1}>{r.dokon_nomi}</Text>
+          <Text style={s.arizaIzoh} numberOfLines={1}>
+            #{r.id} · {ARIZA_TUR[r.sorov_turi] || r.sorov_turi} · {String(r.tarif_turi).toUpperCase()} · {kafe ? "Oshxona" : "Magazin"}
+          </Text>
+          <Text style={s.arizaIzoh} numberOfLines={1}>{r.fish}{r.sana ? ` · ${sana(r.sana)}` : ""}</Text>
+        </View>
+        <View style={{ alignItems: "flex-end", gap: 6 }}>
+          <View style={[s.holatNuqta, { backgroundColor: h[1] === "ok" ? colors.store : h[1] === "bad" ? colors.sale : colors.warn }]} />
+          <Ionicons name={ochiq ? "chevron-up" : "chevron-down"} size={20} color={colors.textMuted} />
+        </View>
+      </TouchableOpacity>
+
+      {ochiq && (
+        <View style={s.arizaIchi}>
+          <Badge text={h[0]} tone={h[1]} />
+          <View style={{ gap: 3, marginTop: 8 }}>
+            {qator("📞", r.tel)}
+            {qator("🆔", `ARZON ID #${r.user_id}`)}
+            {qator("✉️", r.email)}
+            {toliq && qator("👤", r.boshqaruvchi_ismi)}
+            {toliq && qator("📍", r.manzil)}
+            {toliq && qator("🕘", r.ish_vaqti)}
+          </View>
+          {(r.dokon_rasm_url || r.logotip_url) && (
+            <View style={s.rasmRow}>
+              {r.dokon_rasm_url && <MaxfiyRasm url={r.dokon_rasm_url} label={kafe ? "Oshxona rasmi" : "Do'kon rasmi"} />}
+              {r.logotip_url && <MaxfiyRasm url={r.logotip_url} label="Logotip" />}
             </View>
-            <Text style={s.muted}>{TUR[r.sorov_turi] || r.sorov_turi} · {String(r.tarif_turi).toUpperCase()} · {r.dokon_turi}</Text>
-            <Text style={s.muted}>{r.fish} · {r.tel} · ARZON ID #{r.user_id}</Text>
-            {!!r.email && <Text style={s.muted}>✉️ {r.email}</Text>}
-            {(r.tarif_turi === "pro" || r.tarif_turi === "kafe") && (
-              <Text style={s.muted}>
-                {[r.boshqaruvchi_ismi && `👤 ${r.boshqaruvchi_ismi}`, r.manzil && `📍 ${r.manzil}`, r.ish_vaqti && `🕘 ${r.ish_vaqti}`].filter(Boolean).join("  ·  ")}
-              </Text>
-            )}
-            {(r.dokon_rasm_url || r.logotip_url) && (
-              <View style={s.rasmRow}>
-                {r.dokon_rasm_url && <MaxfiyRasm url={r.dokon_rasm_url} label="Do'kon rasmi" />}
-                {r.logotip_url && <MaxfiyRasm url={r.logotip_url} label="Logotip" />}
-              </View>
-            )}
+          )}
+          {r.sorov_turi === "yangi" && (
             <View style={s.rasmRow}>
               <MaxfiyRasm url={r.pasport_oldi_url} label="Pasport oldi" />
               <MaxfiyRasm url={r.pasport_orqa_url} label="Pasport orqa" />
               <MaxfiyRasm url={r.selfi_pasport_url} label="Selfi" />
             </View>
-            <View style={{ marginTop: 10 }}>
-              <Label>Obuna cheki</Label>
-              {r.chek_rasm_url ? <MaxfiyRasm url={r.chek_rasm_url} label="Chek (bosib kattalashtiring)" /> : <Text style={s.muted}>Chek hali yuklanmagan.</Text>}
-              {(r.ai_xulosasi || r.ai_ochigan_summa) ? (
-                <Text style={s.ai}>🤖 Gemini AI: {r.ai_xulosasi || "—"}{r.ai_ochigan_summa ? ` (summa: ${money(r.ai_ochigan_summa)})` : ""}</Text>
-              ) : null}
+          )}
+          <View style={{ marginTop: 10 }}>
+            <Label>Obuna cheki</Label>
+            {r.chek_rasm_url ? (
+              <View style={{ width: "50%" }}><MaxfiyRasm url={r.chek_rasm_url} label="Chek (bosib kattalashtiring)" /></View>
+            ) : <Text style={s.muted}>Chek hali yuklanmagan.</Text>}
+            {(r.ai_xulosasi || r.ai_ochigan_summa) ? (
+              <Text style={s.ai}>🤖 Gemini AI: {r.ai_xulosasi || "—"}{r.ai_ochigan_summa ? ` (summa: ${money(r.ai_ochigan_summa)})` : ""}</Text>
+            ) : null}
+          </View>
+          {r.holat === "kutilmoqda" && (
+            <View style={s.row}>
+              <Btn label="✅ Tasdiqlash" tone="store" disabled={busy} onPress={() => onQaror("tasdiqlandi")} style={{ flex: 1 }} />
+              <Btn label="Rad etish" tone="sale" disabled={busy} onPress={() => onQaror("rad_etildi")} style={{ flex: 1 }} />
             </View>
-            {r.holat === "kutilmoqda" && (
-              <View style={s.row}>
-                <Btn label="✅ Tasdiqlash" tone="store" disabled={busy} onPress={() => qaror(r, "tasdiqlandi")} style={{ flex: 1 }} />
-                <Btn label="Rad etish" tone="sale" disabled={busy} onPress={() => qaror(r, "rad_etildi")} style={{ flex: 1 }} />
-              </View>
-            )}
-          </Card>
-        );
-      })}
-    </>
+          )}
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -298,7 +352,7 @@ function Tariflar() {
       {forma ? (
         <Card>
           <Text style={s.h3}>{forma.id ? "Tarifni tahrirlash" : "Yangi tarif"}</Text>
-          {<Chips value={String(forma.turi).toLowerCase()} onChange={(k) => setForma({ ...forma, turi: k })} items={[{ key: "lite", label: "Lite" }, { key: "pro", label: "Pro" }, { key: "kafe", label: "Kafe" }]} />}
+          {<Chips value={String(forma.turi).toLowerCase()} onChange={(k) => setForma({ ...forma, turi: k })} items={[{ key: "lite", label: "Lite" }, { key: "pro", label: "Pro (magazin yoki oshxona)" }]} />}
           <Input label="Nomi" value={forma.nomi} onChangeText={(v) => setForma({ ...forma, nomi: v })} />
           <Input label="Mahsulot limiti (bo'sh = cheksiz)" value={forma.limit} onChangeText={(v) => setForma({ ...forma, limit: v })} keyboardType="number-pad" />
           <Input label="Oylik narx" value={forma.narx} onChangeText={(v) => setForma({ ...forma, narx: v })} keyboardType="numeric" />
@@ -496,6 +550,18 @@ export default function SuperAdminHomeScreen() {
 }
 
 const s = StyleSheet.create({
+  filtrlar: { gap: 8, paddingBottom: spacing.md },
+  filtr: { paddingHorizontal: 14, height: 34, borderRadius: radius.pill, backgroundColor: colors.bg, justifyContent: "center", ...border.hair },
+  filtrOn: { backgroundColor: colors.text, borderColor: colors.text },
+  filtrText: { fontWeight: "800", color: colors.textMuted, fontSize: font.small },
+  ariza: { backgroundColor: colors.bg, borderRadius: 18, marginBottom: spacing.sm, ...border.hair, overflow: "hidden" },
+  arizaOchiq: { borderColor: colors.brand + "55" },
+  arizaBosh: { flexDirection: "row", alignItems: "center", gap: 12, padding: spacing.md },
+  arizaIkon: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center" },
+  arizaNom: { fontWeight: "900", color: colors.text, fontSize: font.body },
+  arizaIzoh: { color: colors.textMuted, fontSize: font.small },
+  holatNuqta: { width: 9, height: 9, borderRadius: 5 },
+  arizaIchi: { paddingHorizontal: spacing.md, paddingBottom: spacing.md, borderTopWidth: 1, borderTopColor: colors.lineSoft, paddingTop: spacing.md },
   head: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
   h2: { fontSize: font.h2, fontWeight: "800", color: colors.text, marginBottom: 8 },
   h3: { fontSize: font.h3, fontWeight: "800", color: colors.text, flexShrink: 1 },
