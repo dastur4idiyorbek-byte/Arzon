@@ -1,6 +1,7 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform, Image, ActivityIndicator } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, Platform, Image, ActivityIndicator } from "react-native";
+import { Text } from "../ui/Matn";
+import { Ionicons } from "../ui/Ikonka";
 import { api, xatoMatni } from "../api";
 import { colors, radius, spacing, font, border } from "../theme";
 import { useAuth, AuthUser } from "../auth/AuthContext";

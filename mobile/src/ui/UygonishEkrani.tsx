@@ -7,8 +7,9 @@
  * `tayyor` true bo'lgach yumshoq so'nib yo'qoladi va `onTugadi` chaqiriladi.
  */
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, StyleSheet, Animated, Easing, Image, useWindowDimensions } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, Animated, Easing, Image, useWindowDimensions } from "react-native";
+import { Text } from "./Matn";
+import { Ionicons } from "./Ikonka";
 import { colors } from "../theme";
 
 const BREND = "#FF6A00";

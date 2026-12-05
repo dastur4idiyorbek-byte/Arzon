@@ -14,9 +14,10 @@
  *          POST /api/super-admin/seller-requests, POST /api/super-admin/seller-requests/{id}/chek.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Image, ActivityIndicator, ScrollView } from "react-native";
+import { View, StyleSheet, TouchableOpacity, Alert, Image, ActivityIndicator, ScrollView } from "react-native";
+import { Text } from "../ui/Matn";
 import { useFocusEffect } from "@react-navigation/native";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons } from "../ui/Ikonka";
 import * as Clipboard from "expo-clipboard";
 import { api, money, xatoMatni } from "../api";
 import { colors, radius, spacing, font, tracking, border, shadow } from "../theme";

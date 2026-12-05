@@ -7,7 +7,8 @@
  * kuryer olgan buyurtmalar qurilmada (SecureStore) saqlanadi.
  */
 import React, { useCallback, useState } from "react";
-import { View, Text, StyleSheet, Alert, RefreshControl, ScrollView } from "react-native";
+import { View, StyleSheet, Alert, RefreshControl, ScrollView } from "react-native";
+import { Text } from "../../ui/Matn";
 import { useFocusEffect } from "@react-navigation/native";
 import * as SecureStore from "expo-secure-store";
 import { api, money, xatoMatni } from "../../api";

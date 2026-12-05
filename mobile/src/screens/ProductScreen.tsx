@@ -10,11 +10,9 @@
  *   • «Xususiyatlar» jadvali va «Fikrlar» (yozish — faqat ro'yxatdan o'tganlar).
  */
 import React, { useState, useRef, useEffect } from "react";
-import {
-  View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, Alert,
-  Animated, Share, Dimensions,
-} from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, Image, ScrollView, TouchableOpacity, Alert, Animated, Share, Dimensions } from "react-native";
+import { Text } from "../ui/Matn";
+import { Ionicons } from "../ui/Ikonka";
 import { api, money } from "../api";
 import { colors, radius, spacing, font, shadow, tracking } from "../theme";
 import { Glass, ChegirmaTaymer } from "../ui/Glass";

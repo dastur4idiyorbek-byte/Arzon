@@ -8,8 +8,9 @@
  * xil taassurot beradi va yangilanish orqali darhol yetadi.
  */
 import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, ViewStyle, StyleProp } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, ViewStyle, StyleProp } from "react-native";
+import { Text } from "./Matn";
+import { Ionicons } from "./Ikonka";
 import { colors, radius, spacing, font, shadow } from "../theme";
 
 /** Yarim shaffof "shisha" yuza — kontent ustida suzadi. */

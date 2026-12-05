@@ -6,8 +6,9 @@
  * bo'limni ikonka, nom va qisqa izoh bilan ko'rsatadi.
  */
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, TouchableOpacity, ScrollView } from "react-native";
+import { Text } from "../../ui/Matn";
+import { Ionicons } from "../../ui/Ikonka";
 import { colors, radius, spacing, font, shadow , border } from "../../theme";
 
 export type PanelBolim = {

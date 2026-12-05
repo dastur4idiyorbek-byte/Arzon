@@ -1,7 +1,8 @@
 /** Profilni tahrirlash (Sozlamalar ichidan): ism va telefon. Backend: PATCH /api/auth/me. */
 import React, { useState } from "react";
-import { View, Text, StyleSheet, Alert, ScrollView } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, Alert, ScrollView } from "react-native";
+import { Text } from "../ui/Matn";
+import { Ionicons } from "../ui/Ikonka";
 import { api, xatoMatni } from "../api";
 import { colors, spacing, font, border } from "../theme";
 import { useAuth } from "../auth/AuthContext";

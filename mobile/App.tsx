@@ -4,7 +4,7 @@ import * as Notifications from "expo-notifications";
 import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons } from "./src/ui/Ikonka";
 
 import { colors } from "./src/theme";
 import { AuthProvider, useAuth } from "./src/auth/AuthContext";
@@ -119,7 +119,8 @@ function MainTabs() {
           };
           const juft = map[route.name];
           const nomi = juft ? (focused ? juft[0] : juft[1]) : "ellipse";
-          return <Ionicons name={nomi} size={size} color={color} />;
+          // juft: ikkala holat rasmi bo'lsagina brend ikonkasi, aks holda ikkalasi ham standart (aralash bo'lmasin).
+          return <Ionicons name={nomi} juft={juft ? (focused ? juft[1] : juft[0]) : undefined} size={size} color={color} />;
         },
       })}
     >

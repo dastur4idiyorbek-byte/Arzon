@@ -7,9 +7,10 @@
  * Backend: /api/admin/stores/{id}/aksiya, /api/admin/aksiya/{id}/tugatish, /api/admin/aksiya-kod/{id}[/berildi].
  */
 import React, { useCallback, useState } from "react";
-import { View, Text, StyleSheet, Alert, TouchableOpacity, Share, Modal, TextInput } from "react-native";
+import { View, StyleSheet, Alert, TouchableOpacity, Share, Modal, TextInput } from "react-native";
+import { Text } from "../../ui/Matn";
 import { useFocusEffect } from "@react-navigation/native";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons } from "../../ui/Ikonka";
 import * as Clipboard from "expo-clipboard";
 import { api, xatoMatni } from "../../api";
 import { colors, radius, font, border, spacing } from "../../theme";

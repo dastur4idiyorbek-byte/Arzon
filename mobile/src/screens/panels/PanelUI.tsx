@@ -3,15 +3,8 @@
  * Rol-rang tizimiga mos, takrorlanishни kamaytiradi.
  */
 import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ActivityIndicator,
-  ScrollViewProps,
-  ScrollView,
-} from "react-native";
+import { View, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollViewProps, ScrollView } from "react-native";
+import { Text } from "../../ui/Matn";
 import { colors, radius, spacing, font, shadow , border } from "../../theme";
 import { SkeletonList } from "../../ui/Skeleton";
 

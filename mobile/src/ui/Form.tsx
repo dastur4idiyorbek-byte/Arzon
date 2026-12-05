@@ -1,6 +1,7 @@
 /** Forma uchun umumiy bo'laklar: maydon, rasm yuklash, tanlov tugmalari, holat yorlig'i. */
 import React, { useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, Image, StyleSheet, ActivityIndicator, TextInputProps } from "react-native";
+import { View, TextInput, TouchableOpacity, Image, StyleSheet, ActivityIndicator, TextInputProps } from "react-native";
+import { Text } from "./Matn";
 import { colors, radius, spacing, font, border } from "../theme";
 import { toliqUrl } from "../types";
 import { pickImage, uploadImage } from "../upload";

@@ -4,7 +4,8 @@
  *          PATCH/DELETE /api/admin/zones/{id}.
  */
 import React, { useCallback, useEffect, useState } from "react";
-import { Alert, Switch, Text, View, StyleSheet, TouchableOpacity } from "react-native";
+import { Alert, Switch, View, StyleSheet, TouchableOpacity } from "react-native";
+import { Text } from "../../ui/Matn";
 import { useFocusEffect } from "@react-navigation/native";
 import { api, money, xatoMatni } from "../../api";
 import { colors, font } from "../../theme";

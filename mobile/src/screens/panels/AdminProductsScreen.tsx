@@ -2,9 +2,10 @@
  * Admin — mahsulotlar ro'yxati (4.1): qo'shish / tahrirlash / o'chirish / 🔥 qaynoq chegirma.
  */
 import React, { useCallback, useState } from "react";
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from "react-native";
+import { View, StyleSheet, FlatList, TouchableOpacity, Alert } from "react-native";
+import { Text } from "../../ui/Matn";
 import { useFocusEffect } from "@react-navigation/native";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons } from "../../ui/Ikonka";
 import { api, money } from "../../api";
 import { colors, radius, spacing } from "../../theme";
 import { Loader, Empty } from "./PanelUI";

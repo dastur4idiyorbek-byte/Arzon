@@ -12,10 +12,8 @@
  *   if (qiymat !== null) { ... }   // null = foydalanuvchi bekor qildi
  */
 import React, { createContext, useContext, useRef, useState, useCallback } from "react";
-import {
-  View, Text, Modal, TextInput, TouchableOpacity, StyleSheet,
-  KeyboardAvoidingView, Platform,
-} from "react-native";
+import { View, Modal, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
+import { Text } from "./Matn";
 import { colors, radius, spacing, font } from "../theme";
 
 export type PromptOptions = {

@@ -1,5 +1,6 @@
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { View, StyleSheet, TouchableOpacity } from "react-native";
+import { Text } from "../ui/Matn";
 import { colors, font, radius } from "../theme";
 
 /** Umumiy "tez orada" ekrani — bosqichlar to'ldirilgunча asos sifatida. */

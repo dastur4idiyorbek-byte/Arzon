@@ -4,9 +4,10 @@
  * Backend: GET /api/orders, DELETE /api/orders/{id}, POST /api/shikoyat.
  */
 import React, { useCallback, useState } from "react";
-import { View, Text, StyleSheet, FlatList, RefreshControl, TouchableOpacity, Modal, Alert, KeyboardAvoidingView, Platform } from "react-native";
+import { View, StyleSheet, FlatList, RefreshControl, TouchableOpacity, Modal, Alert, KeyboardAvoidingView, Platform } from "react-native";
+import { Text } from "../ui/Matn";
 import { useFocusEffect } from "@react-navigation/native";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons } from "../ui/Ikonka";
 import { api, money, xatoMatni } from "../api";
 import { colors, radius, spacing, font, border } from "../theme";
 import { Order } from "../types";

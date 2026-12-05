@@ -9,8 +9,9 @@
  * Backend: GET /api/products, GET /api/stores.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Image } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { View, StyleSheet, TextInput, TouchableOpacity, ScrollView, Image } from "react-native";
+import { Text } from "../ui/Matn";
+import { Ionicons } from "../ui/Ikonka";
 import { api, money } from "../api";
 import { colors, radius, spacing, font, tracking, border, shadow } from "../theme";
 import { SkeletonCatalog } from "../ui/Skeleton";

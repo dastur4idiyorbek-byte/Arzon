@@ -3,7 +3,8 @@
  * Backend: GET/POST /api/admin/stores/{id}/pickup-points, DELETE /api/admin/pickup-points/{id}.
  */
 import React, { useCallback, useState } from "react";
-import { View, Text, StyleSheet, Alert, Image, TouchableOpacity } from "react-native";
+import { View, StyleSheet, Alert, Image, TouchableOpacity } from "react-native";
+import { Text } from "../../ui/Matn";
 import { useFocusEffect } from "@react-navigation/native";
 import { api, xatoMatni } from "../../api";
 import { colors, radius, font, border } from "../../theme";

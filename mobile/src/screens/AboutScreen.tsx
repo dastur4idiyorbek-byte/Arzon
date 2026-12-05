@@ -1,6 +1,7 @@
 /** Ilova haqida (Sozlamalar ichidan). */
 import React from "react";
-import { View, Text, StyleSheet, Image, ScrollView } from "react-native";
+import { View, StyleSheet, Image, ScrollView } from "react-native";
+import { Text } from "../ui/Matn";
 import Constants from "expo-constants";
 import { colors, radius, spacing, font, border } from "../theme";
 

@@ -1,5 +1,6 @@
 import React from "react";
-import { Text, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
+import { Text } from "../ui/Matn";
 import { colors, font, spacing } from "../theme";
 import { Screen } from "./panels/PanelUI";
 
