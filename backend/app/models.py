@@ -99,6 +99,8 @@ class Store(Base):
     logo: Mapped[str | None] = mapped_column(String(512), nullable=True)
     # Do'kon rasmlari (6 tagacha) — birinchisi asosiy va doim `logo` bilan bir xil.
     rasmlar: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Oxirgi «qaynoq chegirma» xabari xaridorlarga qachon yuborilgan (spam bo'lmasin: sutkada bir marta).
+    qaynoq_xabar_vaqti: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Dumaloq LOGOTIP — magazin sahifasida rasm burchagida chiqadi.
     logotip: Mapped[str | None] = mapped_column(String(512), nullable=True)
     boshqaruvchi_ismi: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -146,6 +148,9 @@ class Product(Base):
     skidka_muddati: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     miqdor: Mapped[int | None] = mapped_column(Integer, nullable=True)
     yaratilgan_vaqt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=_now, nullable=True)
+    # 🔥 Qaynoq chegirma: oddiy chegirmaga QO'SHIMCHA, qisqa muddatli (tez sotish uchun).
+    qaynoq_foizi: Mapped[int] = mapped_column(Integer, default=0)
+    qaynoq_tugash: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     store: Mapped["Store"] = relationship(back_populates="products")
 
 
@@ -163,11 +168,25 @@ def skidka_faol(product: "Product", hozir: datetime | None = None) -> bool:
     return muddat is None or muddat > (hozir or _now())
 
 
+def qaynoq_faol(product: "Product", hozir: datetime | None = None) -> bool:
+    muddat = _as_aware(product.qaynoq_tugash)
+    return bool(product.qaynoq_foizi and product.qaynoq_foizi > 0 and muddat and muddat > (hozir or _now()))
+
+
 def sotuv_narxi(product: "Product", hozir: datetime | None = None) -> float:
-    """Xaridor to'laydigan narx. Chegirma muddati o'tgan bo'lsa — asl narx (kunlik tozalashni kutmasdan)."""
+    """Xaridor to'laydigan narx: asl narx → oddiy chegirma (muddati o'tmagan bo'lsa) → qaynoq chegirma (ustidan)."""
+    narx = float(product.narxi)
     if skidka_faol(product, hozir) and product.yakuniy_narx is not None:
-        return float(product.yakuniy_narx)
-    return float(product.narxi)
+        narx = float(product.yakuniy_narx)
+    if qaynoq_faol(product, hozir):
+        narx = round(narx * (100 - product.qaynoq_foizi) / 100, 2)
+    return narx
+
+
+def umumiy_foiz(product: "Product", hozir: datetime | None = None) -> int:
+    """Asl narxdan jami necha foiz arzon (oddiy + qaynoq chegirma birga)."""
+    narx = float(product.narxi)
+    return int(round((1 - sotuv_narxi(product, hozir) / narx) * 100)) if narx > 0 else 0
 
 
 class Sharh(Base):

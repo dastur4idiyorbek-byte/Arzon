@@ -1,5 +1,5 @@
 /**
- * Admin — mahsulotlar ro'yxati (4.1): qo'shish / tahrirlash / o'chirish.
+ * Admin — mahsulotlar ro'yxati (4.1): qo'shish / tahrirlash / o'chirish / 🔥 qaynoq chegirma.
  */
 import React, { useCallback, useState } from "react";
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from "react-native";
@@ -8,11 +8,14 @@ import { Ionicons } from "@expo/vector-icons";
 import { api, money } from "../../api";
 import { colors, radius, spacing } from "../../theme";
 import { Loader, Empty } from "./PanelUI";
+import { QaynoqModal } from "./QaynoqModal";
+import { QIZIL, qaynoqFaol } from "../../ui/Qaynoq";
 
 export default function AdminProductsScreen({ route, navigation }: any) {
   const { storeId, storeNomi } = route.params;
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [qaynoq, setQaynoq] = useState<any | null>(null);
 
   const load = useCallback(async () => {
     const { ok, data } = await api<any[]>(`/api/admin/stores/${storeId}/products`);
@@ -50,14 +53,20 @@ export default function AdminProductsScreen({ route, navigation }: any) {
             <View style={{ flex: 1 }}>
               <Text style={styles.name}>{p.nomi}</Text>
               <Text style={styles.price}>
-                {money(p.narxi)} som
-                {p.skidka_foizi ? <Text style={styles.sale}>  −{p.skidka_foizi}%</Text> : null}
+                {p.sotuv_narxi != null && p.sotuv_narxi < p.narxi
+                  ? <>{money(p.sotuv_narxi)} som <Text style={styles.eski}>{money(p.narxi)}</Text></>
+                  : `${money(p.narxi)} som`}
+                {p.umumiy_foiz ? <Text style={styles.sale}>  −{p.umumiy_foiz}%</Text> : null}
               </Text>
+              {qaynoqFaol(p) && <Text style={styles.qaynoq}>🔥 Qaynoq −{p.qaynoq_foizi}% · faol</Text>}
               <Text style={styles.meta}>
                 {p.korinish === "mahfiy" ? "🔒 Mahfiy" : "🌍 Ommaviy"}
                 {p.miqdor != null ? `  ·  ${p.miqdor} dona` : ""}
               </Text>
             </View>
+            <TouchableOpacity style={[styles.iconBtn, qaynoqFaol(p) && styles.olovOn]} onPress={() => setQaynoq(p)}>
+              <Ionicons name="flame" size={22} color={qaynoqFaol(p) ? "#fff" : QIZIL} />
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.iconBtn}
               onPress={() => navigation.navigate("AdminProductEdit", { storeId, product: p })}
@@ -77,6 +86,7 @@ export default function AdminProductsScreen({ route, navigation }: any) {
         <Ionicons name="add" size={24} color="#fff" />
         <Text style={styles.fabText}>Yangi mahsulot</Text>
       </TouchableOpacity>
+      <QaynoqModal tovar={qaynoq} onYop={() => setQaynoq(null)} onSaqlandi={() => { setQaynoq(null); load(); }} />
     </View>
   );
 }
@@ -90,7 +100,10 @@ const styles = StyleSheet.create({
   price: { color: colors.store, marginTop: 2, fontWeight: "600" },
   sale: { color: colors.sale, fontWeight: "800" },
   meta: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
-  iconBtn: { padding: 8 },
+  iconBtn: { padding: 8, borderRadius: 12 },
+  olovOn: { backgroundColor: QIZIL },
+  eski: { color: colors.textFaint, textDecorationLine: "line-through", fontWeight: "500" },
+  qaynoq: { color: QIZIL, fontWeight: "800", fontSize: 12, marginTop: 2 },
   fab: {
     position: "absolute", bottom: 20, alignSelf: "center", flexDirection: "row",
     alignItems: "center", gap: 6, backgroundColor: colors.brand,

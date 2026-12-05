@@ -3,21 +3,43 @@
  *   1) Tepada — Pro magazinlar katalogi: chapdan-o'ngga suriladigan kartochkalar
  *      (do'kon rasmi + dumaloq logotip + nom). Bosilsa — o'sha magazin sahifasi ochiladi.
  *      Bu yerga faqat Pro obunadagi magazinlar chiqadi (backend /api/stores shunday beradi).
- *   2) Pastda — ilovadagi barcha magazinlarning tovarlari: qidiruv, kategoriya, narx saralash.
+ *   2) «🔥 Qaynoq takliflar» — vaqti cheklangan qaynoq chegirmadagi tovarlar (bo'lsa).
+ *   3) Pastda — ilovadagi barcha magazinlarning tovarlari: qidiruv, kategoriya, narx saralash.
  * Kafe taomlari bu yerda emas — «Taomlar» tabida.
  * Backend: GET /api/products, GET /api/stores.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView } from "react-native";
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Image } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { api } from "../api";
+import { api, money } from "../api";
 import { colors, radius, spacing, font, tracking, border, shadow } from "../theme";
 import { SkeletonCatalog } from "../ui/Skeleton";
 import { Press } from "../ui/Press";
-import { Product, StoreLite } from "../types";
+import { Product, StoreLite, rasmUrl, effPrice } from "../types";
 import { useCart } from "../cart/CartContext";
 import { ProductGrid, SortTartib, saralash, Toast, TARTIB_NOMI, KEYINGI_TARTIB } from "../ui/ProductGrid";
 import { DokonLogotip, DokonRasmi } from "../ui/StoreLogo";
+import { QaynoqLenta, qaynoqFaol, QIZIL } from "../ui/Qaynoq";
+
+const QAYNOQ_ENI = 132;
+
+/** «Qaynoq takliflar» qatoridagi kichik kartochka. */
+function QaynoqKarta({ p, onPress }: { p: Product; onPress: () => void }) {
+  const img = rasmUrl(p);
+  return (
+    <Press style={s.qKarta} onPress={onPress} scale={0.95}>
+      <View style={s.qRasm}>
+        {img ? <Image source={{ uri: img }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Text style={{ fontSize: 34, opacity: 0.5 }}>🛍️</Text>}
+        <QaynoqLenta p={p} />
+      </View>
+      <View style={{ padding: 8, gap: 1 }}>
+        <Text style={s.qNom} numberOfLines={1}>{p.nomi}</Text>
+        <Text style={s.qNarx}>{money(effPrice(p))} <Text style={s.qSom}>som</Text></Text>
+        <Text style={s.qEski}>{money(p.narxi)} som</Text>
+      </View>
+    </Press>
+  );
+}
 
 const HAMMASI = "__hammasi__";
 const KARTA_ENI = 112;
@@ -85,6 +107,7 @@ export default function CatalogScreen({ navigation }: any) {
     timer.current = setTimeout(() => setToast(null), 1800);
   }
 
+  const qaynoqlar = tovarlar.filter((p) => qaynoqFaol(p));
   const header = (
     <View>
       {proStores.length > 0 && (
@@ -100,6 +123,23 @@ export default function CatalogScreen({ navigation }: any) {
             {proStores.map((st) => (
               <MagazinKarta key={st.id} st={st} soni={tovarSoni[st.id] || 0}
                 onPress={() => navigation.navigate("Store", { storeId: st.id })} />
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {qaynoqlar.length > 0 && (
+        <View style={s.blok}>
+          <View style={s.sarlavhaQator}>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.sarlavhaKichik, { color: QIZIL }]}>🔥 Qaynoq takliflar</Text>
+            </View>
+            <View style={[s.soniPill, { backgroundColor: QIZIL }]}><Text style={[s.soniText, { color: "#fff" }]}>{qaynoqlar.length}</Text></View>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.kartaQator}
+            decelerationRate="fast" snapToInterval={QAYNOQ_ENI + spacing.md} snapToAlignment="start">
+            {qaynoqlar.map((p) => (
+              <QaynoqKarta key={p.id} p={p} onPress={() => navigation.navigate("Product", { product: p })} />
             ))}
           </ScrollView>
         </View>
@@ -162,6 +202,12 @@ export default function CatalogScreen({ navigation }: any) {
 }
 
 const s = StyleSheet.create({
+  qKarta: { width: QAYNOQ_ENI, backgroundColor: colors.bg, borderRadius: radius.lg, overflow: "hidden", borderWidth: 1.5, borderColor: "#E11D2E33" },
+  qRasm: { width: QAYNOQ_ENI, height: QAYNOQ_ENI, backgroundColor: colors.secondaryBg, alignItems: "center", justifyContent: "center" },
+  qNom: { fontSize: font.small, fontWeight: "700", color: colors.text },
+  qNarx: { fontSize: font.h3, fontWeight: "900", color: "#E11D2E" },
+  qSom: { fontSize: font.tiny, fontWeight: "700" },
+  qEski: { fontSize: font.tiny, color: colors.textFaint, textDecorationLine: "line-through" },
   container: { flex: 1, backgroundColor: colors.bgSoft },
   header: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",

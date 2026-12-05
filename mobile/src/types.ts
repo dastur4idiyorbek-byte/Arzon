@@ -20,6 +20,11 @@ export type Product = {
   rasm_nisbati?: string | null;
   /** Omborda qolgan dona (null = cheksiz). */
   miqdor?: number | null;
+  /** 🔥 Qaynoq chegirma (oddiy chegirmaga qo'shimcha), faqat amaldagisi; tugash vaqti ISO. */
+  qaynoq_foizi?: number;
+  qaynoq_tugash?: string | null;
+  /** Asl narxdan jami necha foiz arzon (oddiy + qaynoq). */
+  umumiy_foiz?: number;
   /** O'rtacha baho (1–5), fikr bo'lmasa null. */
   reyting?: number | null;
   sharhlar_soni?: number;

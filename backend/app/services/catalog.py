@@ -4,7 +4,7 @@ Qaysi tovar birinchi ko'rinadi? Faqat yulduzcha bo'yicha emas — aks holda bitt
 yuzlab 4.8★ fikrli tovardan oldinga chiqib ketadi. Shuning uchun ball bir nechta narsadan yig'iladi:
   • reyting — fikrlar soniga qarab «tortilgan» (Bayes o'rtachasi): kam fikrli tovar o'rtachaga yaqin turadi;
   • qancha sotilgani (haqiqiy xaridorlar ishonchi);
-  • amaldagi chegirma;
+  • amaldagi chegirma va ayniqsa 🔥 qaynoq chegirma;
   • yangi qo'shilgan tovar (birinchi 14 kun) — yangi sotuvchilar ham ko'rinsin;
   • Pro magazin tovari — biroz ustunlik (Pro tarif qiymati).
 Sotib bo'lmaydigan tovarlar (tugagan, stop-list, sotuvi to'xtatilgan) har doim oxirida.
@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import Order, Product, Sharh, Store, _as_aware, _now, skidka_faol
+from ..models import Order, Product, Sharh, Store, _as_aware, _now, qaynoq_faol, skidka_faol
 
 # Bayes o'rtachasi: shuncha «virtual» fikr o'rtacha baho bilan qo'shilgandek hisoblanadi.
 BAYES_FIKR = 5
@@ -52,6 +52,8 @@ def tavsiya_bali(product: Product, store: Store, reyting: tuple[float, int] | No
     ball += math.log1p(sotilgan) * 1.5           # 1 → 1.0, 10 → 3.6, 100 → 6.9
     if skidka_faol(product, hozir):
         ball += 1.5
+    if qaynoq_faol(product, hozir):
+        ball += 2.5
     yaratilgan = _as_aware(product.yaratilgan_vaqt)
     if yaratilgan and hozir - yaratilgan < timedelta(days=YANGI_KUN):
         ball += 1.0

@@ -23,6 +23,7 @@ import { Badge } from "../ui/Form";
 import { useCart } from "../cart/CartContext";
 import { Yulduzlar, YULDUZ } from "../ui/Stars";
 import { Sharhlar } from "../ui/Sharhlar";
+import { QaynoqBanner, qaynoqFaol } from "../ui/Qaynoq";
 
 /** Rang nomi → namunasi (topilmasa namuna ko'rsatilmaydi). */
 const RANGLAR: Record<string, string> = {
@@ -53,7 +54,9 @@ export default function ProductScreen({ route, navigation }: any) {
   const nisbatSoni = nisbat(p);
   const [joriy, setJoriy] = useState(0);
   const sotuv = effPrice(p);
-  const chegirma = !!p.skidka_foizi && p.skidka_foizi > 0;
+  const qaynoq = qaynoqFaol(p);
+  const foiz = p.umumiy_foiz || p.skidka_foizi || 0;
+  const chegirma = foiz > 0;
   // Kafe mahsulotida do'kon ochiq/yopiqligi sotib olishni bloklaydi.
   const kafe = !!route.params?.kafe || p.porsiya != null || p.tayyorlanish_daq != null;
   const [store, setStore] = useState<StoreDetail | null>(null);
@@ -169,16 +172,17 @@ export default function ProductScreen({ route, navigation }: any) {
 
           {/* Sahifa nuqtalari (bir nechta rasm bo'lsa) */}
           {suratlar.length > 1 && (
-            <View style={styles.nuqtalar}>
+            <View style={[styles.nuqtalar, qaynoq && { bottom: undefined, top: 72 }]}>
               {suratlar.map((_, i) => (
                 <View key={i} style={[styles.nuqta, i === joriy && styles.nuqtaFaol]} />
               ))}
             </View>
           )}
 
-          {chegirma && (
+          {/* 🔥 Qaynoq chegirma — rasm ustida katta qizil blok; oddiy chegirmada — kichik yorliq */}
+          {qaynoq ? <QaynoqBanner p={p} sotuv={sotuv} /> : chegirma && (
             <View style={styles.saleTag}>
-              <Text style={styles.saleText}>−{p.skidka_foizi}%</Text>
+              <Text style={styles.saleText}>−{foiz}%</Text>
             </View>
           )}
         </View>
@@ -234,10 +238,11 @@ export default function ProductScreen({ route, navigation }: any) {
           {/* Chegirma: foiz, tejash va tugashiga qancha qolgani — shoshilish hissi */}
           {chegirma && (
             <View style={styles.chegirma}>
-              <View style={styles.chegirmaFoiz}><Text style={styles.chegirmaFoizText}>−{p.skidka_foizi}%</Text></View>
+              <View style={styles.chegirmaFoiz}><Text style={styles.chegirmaFoizText}>−{foiz}%</Text></View>
               <View style={{ flex: 1, gap: 4 }}>
                 {tejash > 0 && <Text style={styles.tejash}>{money(tejash)} som tejaysiz</Text>}
-                {p.skidka_muddati ? <ChegirmaTaymer muddat={p.skidka_muddati} kichik /> : <Text style={styles.tejashIzoh}>Chegirma amalda</Text>}
+                {qaynoq ? <Text style={styles.tejashIzoh}>🔥 Qaynoq chegirma — vaqt cheklangan</Text>
+                  : p.skidka_muddati ? <ChegirmaTaymer muddat={p.skidka_muddati} kichik /> : <Text style={styles.tejashIzoh}>Chegirma amalda</Text>}
               </View>
             </View>
           )}

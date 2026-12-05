@@ -9,6 +9,7 @@ import { ChegirmaTaymer } from "./Glass";
 import { Product, effPrice, rasmUrl, holatBelgisi, sotibBolmaydi } from "../types";
 import { Badge } from "./Form";
 import { ReytingQator } from "./Stars";
+import { QaynoqLenta, qaynoqFaol } from "./Qaynoq";
 
 /** "none" — serverning «Tavsiya» tartibi (reyting, sotilgani, chegirma, yangiligi bo'yicha). */
 export type SortTartib = "none" | "reyting" | "asc" | "desc";
@@ -29,18 +30,21 @@ function Card({ p, kafe, kafeOchiq, onOpen, onAdd }: {
 }) {
   const img = rasmUrl(p);
   const sotuv = effPrice(p);
-  const chegirma = !!p.skidka_foizi && p.skidka_foizi > 0;
+  const qaynoq = qaynoqFaol(p);
+  const foiz = p.umumiy_foiz || p.skidka_foizi || 0;
+  const chegirma = foiz > 0;
   const blok = sotibBolmaydi(p, kafeOchiq);
   const holat = !kafe ? holatBelgisi(p) : null;
   return (
     <Press style={s.card} onPress={onOpen}>
       <View style={s.imgWrap}>
         {img ? <Image source={{ uri: img }} style={s.img} resizeMode="cover" /> : <Text style={s.noImg}>{kafe ? "🍔" : "🛍️"}</Text>}
-        {chegirma && <View style={s.saleTag}><Text style={s.saleText}>−{p.skidka_foizi}%</Text></View>}
+        {chegirma && !qaynoq && <View style={s.saleTag}><Text style={s.saleText}>−{foiz}%</Text></View>}
         {p.stop_list && (
           <View style={s.over}><View style={s.pill}><Text style={s.pillText}>Tugadi</Text></View></View>
         )}
-        {chegirma && !!p.skidka_muddati && !blok && (
+        {qaynoq && !blok && <QaynoqLenta p={p} />}
+        {!qaynoq && chegirma && !!p.skidka_muddati && !blok && (
           <View style={s.taymer}><ChegirmaTaymer muddat={p.skidka_muddati} kichik /></View>
         )}
       </View>
@@ -55,7 +59,7 @@ function Card({ p, kafe, kafeOchiq, onOpen, onAdd }: {
           </Text>
         )}
         <View style={s.priceRow}>
-          <Text style={s.price}>{money(sotuv)}</Text>
+          <Text style={[s.price, qaynoq && { color: "#E11D2E" }]}>{money(sotuv)}</Text>
           <Text style={s.som}>som</Text>
         </View>
         {sotuv < p.narxi ? <Text style={s.old}>{money(p.narxi)} som</Text> : <View style={{ height: 15 }} />}
