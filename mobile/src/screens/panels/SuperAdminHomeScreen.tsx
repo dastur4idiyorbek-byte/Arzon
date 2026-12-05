@@ -255,6 +255,7 @@ function Dokonlar() {
   if (!data.length) return <Empty text="Do'kon yo'q." />;
   return (
     <>
+      <AksiyaXavflari />
       {data.map((st: any) => (
         <Card key={st.id}>
           <View style={s.head}>
@@ -276,6 +277,26 @@ function Dokonlar() {
         </Card>
       ))}
     </>
+  );
+}
+
+/** 🎁 Sovg'a aksiyasi davomida narx oshirgan / chegirma olgan do'konlar — qimor xavfi. */
+function AksiyaXavflari() {
+  const { data } = useList("/api/super-admin/aksiya-ogohlantirishlari");
+  if (!data.length) return null;
+  return (
+    <View style={s.xavf}>
+      <Text style={s.xavfSarlavha}>⚠️ Aksiya xavfi ({data.length})</Text>
+      <Text style={s.muted}>Sovg'a aksiyasi davomida narx oshirilgan yoki chegirma olib tashlangan.</Text>
+      {data.map((a: any) => (
+        <View key={a.aksiya_id} style={{ marginTop: 8 }}>
+          <Text style={s.h3}>{a.store_nomi} (#{a.store_id}) · {a.holat === "faol" ? "aksiya faol" : "tugagan"}</Text>
+          {a.ogohlantirishlar.slice(-3).map((o: any, i: number) => (
+            <Text key={i} style={s.xavfQator}>• {sana(o.vaqt)} — {o.matn}</Text>
+          ))}
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -550,6 +571,9 @@ export default function SuperAdminHomeScreen() {
 }
 
 const s = StyleSheet.create({
+  xavf: { marginBottom: spacing.md, padding: 14, borderRadius: radius.lg, backgroundColor: colors.saleSoft, borderWidth: 1, borderColor: colors.sale },
+  xavfSarlavha: { color: colors.sale, fontWeight: "900", fontSize: font.h3 },
+  xavfQator: { color: colors.sale, fontSize: font.small, fontWeight: "700", marginTop: 2 },
   filtrlar: { gap: 8, paddingBottom: spacing.md },
   filtr: { paddingHorizontal: 14, height: 34, borderRadius: radius.pill, backgroundColor: colors.bg, justifyContent: "center", ...border.hair },
   filtrOn: { backgroundColor: colors.text, borderColor: colors.text },

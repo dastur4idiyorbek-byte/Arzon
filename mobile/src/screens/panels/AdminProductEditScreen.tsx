@@ -2,7 +2,7 @@
  * Admin — mahsulot qo'shish/tahrirlash formasi (4.1).
  * route.params.product bo'lsa tahrir; bo'lmasa yangi.
  */
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Alert, Image,
 } from "react-native";
@@ -15,6 +15,12 @@ import { Btn } from "./PanelUI";
 export default function AdminProductEditScreen({ route, navigation }: any) {
   const { storeId, product } = route.params || {};
   const edit = !!product;
+  // 🎁 Sovg'a aksiyasi faolmi — narx oshirish / chegirma olib tashlashdan oldin ogohlantirish uchun.
+  const [aksiyaFaol, setAksiyaFaol] = useState(false);
+  useEffect(() => {
+    if (!edit || !storeId) return;
+    api<any>(`/api/admin/stores/${storeId}/aksiya`).then((r) => setAksiyaFaol(!!(r.ok && r.data?.faol)));
+  }, [edit, storeId]);
   const [nomi, setNomi] = useState(product?.nomi || "");
   const [narxi, setNarxi] = useState(product ? String(product.narxi) : "");
   const [skidka, setSkidka] = useState(product?.skidka_foizi ? String(product.skidka_foizi) : "");
@@ -97,13 +103,35 @@ export default function AdminProductEditScreen({ route, navigation }: any) {
       korinish: mahfiy ? "mahfiy" : "ommaviy",
       miqdor: miqdor.trim() === "" ? null : Math.max(0, Number(miqdor) || 0),
     };
+    if (edit && aksiyaFaol) {
+      const eskiSkidka = product.skidka_foizi && (!product.skidka_muddati || new Date(product.skidka_muddati).getTime() > Date.now())
+        ? product.skidka_foizi : 0;
+      const sabab = [
+        narxNum > Number(product.narxi) ? "narxni oshiryapsiz" : "",
+        body.skidka_foizi < eskiSkidka ? (body.skidka_foizi ? "chegirmani kamaytiryapsiz" : "chegirmani olib tashlayapsiz") : "",
+      ].filter(Boolean).join(" va ");
+      if (sabab) {
+        return Alert.alert("⚠️ Qimor xavfi",
+          `Do'koningizda 🎁 sovg'a aksiyasi ketyapti, siz esa ${sabab}. Bu xaridor sovg'a uchun yashirin qo'shimcha to'laydi degani — ` +
+          "qimor xavfi hisoblanadi va ARZON ma'muriyatiga ogohlantirish boradi.", [
+            { text: "Bekor qilish", style: "cancel" },
+            { text: "Baribir saqlash", style: "destructive", onPress: () => yubor(body) },
+          ]);
+      }
+    }
+    yubor(body);
+  }
+
+  async function yubor(body: any) {
     setBusy(true);
     const res = edit
-      ? await api(`/api/admin/products/${product.id}`, { method: "PATCH", body })
-      : await api(`/api/admin/stores/${storeId}/products`, { method: "POST", body });
+      ? await api<any>(`/api/admin/products/${product.id}`, { method: "PATCH", body })
+      : await api<any>(`/api/admin/stores/${storeId}/products`, { method: "POST", body });
     setBusy(false);
     if (res.ok) {
-      Alert.alert("✅ Saqlandi", edit ? "Mahsulot yangilandi." : "Mahsulot qo'shildi.",
+      const ogoh = res.data?.ogohlantirish;
+      Alert.alert(ogoh ? "⚠️ Saqlandi — ogohlantirish yozildi" : "✅ Saqlandi",
+        ogoh ? `${ogoh}\n\nAksiya davomidagi bu o'zgarish ARZON ma'muriyatiga yuborildi.` : edit ? "Mahsulot yangilandi." : "Mahsulot qo'shildi.",
         [{ text: "OK", onPress: () => navigation.goBack() }]);
     } else {
       Alert.alert("Xatolik", (res.data as any)?.detail || "Saqlanmadi.");

@@ -339,3 +339,90 @@ def test_hot_deal_stacks_on_discount_notifies_once_a_day(client, monkeypatch):
     item = next(x for x in client.get("/api/products").json() if x["id"] == pid)
     assert (item["sotuv_narxi"], item["qaynoq_foizi"]) == (80, 0)
     assert client.post(f"/api/admin/products/{pid}/qaynoq", headers=seller, json={"foiz": 95, "soat": 3}).status_code == 422
+
+
+def _tolangan_buyurtma(client, seller, sid, pid, user_id):
+    """To'lov cheki yuklangan buyurtma → sotuvchi to'lovni tasdiqlaydi (aksiya xaridni shu yerda sanaydi)."""
+    from backend.app.models import Order
+    import secrets
+    with SessionLocal() as db:
+        o = Order(store_id=sid, user_id=user_id, mahsulotlar=[{"product_id": pid, "soni": 1}], jami_narx=100,
+                  holat="tolov_kutilmoqda", kod=secrets.token_hex(3).upper(), chek_rasm_url="/m/chek")
+        db.add(o); db.commit()
+        oid = o.id
+    assert client.post(f"/api/admin/orders/{oid}/payment/accept", headers=seller).status_code == 200
+    return oid
+
+
+def test_gift_codes_spread_randomly_one_per_block(client):
+    from backend.app.models import AksiyaKod, Order
+    seller, uid = _tg_user(410)
+    sid, pid = _store(admin_ids=[uid], tarif_turi="lite")  # Lite ham aksiya qila oladi
+    a = client.post(f"/api/admin/stores/{sid}/aksiya", headers=seller, json={"kodlar_soni": 3, "oraliq": 4}).json()
+    assert (a["jami_xarid"], len(a["kodlar"])) == (12, 3) and all(len(k["kod"]) == 6 for k in a["kodlar"])
+    assert "navbat" not in a["kodlar"][0]  # nechanchi xaridda chiqishi sir
+    assert client.post(f"/api/admin/stores/{sid}/aksiya", headers=seller, json={"kodlar_soni": 1, "oraliq": 2}).status_code == 400
+
+    _tolangan_buyurtma(client, seller, sid, pid, uid)  # sotuvchining o'z xaridi sanalmaydi
+    buyer, bid = _register(client, "gift@example.test")
+    oids = [_tolangan_buyurtma(client, seller, sid, pid, bid) for _ in range(12)]
+    with SessionLocal() as db:
+        chiqqan = db.query(AksiyaKod).filter(AksiyaKod.order_id.isnot(None)).all()
+        joylar = sorted(oids.index(k.order_id) // 4 for k in chiqqan)
+    assert joylar == [0, 1, 2]  # har 4 talik blokda aynan bitta kod
+
+    orders = client.get("/api/orders", headers=buyer).json()
+    sovgali = [o for o in orders if o["sovga_kodi"]]
+    assert len(sovgali) == 3 and {o["sovga_kodi"] for o in sovgali} == {k["kod"] for k in a["kodlar"]}
+
+    kod = sovgali[0]["sovga_kodi"]
+    t = client.post(f"/api/admin/stores/{sid}/aksiya/tekshir", headers=seller, json={"kod": kod.lower()}).json()
+    assert t["holat"] == "chiqdi"
+    client.patch(f"/api/admin/aksiya-kod/{t['id']}", headers=seller, json={"eslatma": "quloqchin"})
+    assert client.post(f"/api/admin/aksiya-kod/{t['id']}/berildi", headers=seller).json()["holat"] == "berildi"
+    assert client.post(f"/api/admin/aksiya-kod/{t['id']}/berildi", headers=seller).status_code == 400  # ikki marta emas
+    d = client.get(f"/api/admin/stores/{sid}/aksiya", headers=seller).json()["faol"]
+    assert d["soni"]["berildi"] == 1 and d["hisoblagich"] == 12
+    # hamma kod tarqatilgan — yangi aksiya ochsa bo'ladi (eskisi avtomatik yopiladi)
+    assert client.post(f"/api/admin/stores/{sid}/aksiya", headers=seller, json={"kodlar_soni": 1, "oraliq": 1}).status_code == 200
+    # boshqa do'kon sotuvchisi bu kodlarga tegolmaydi
+    other, ouid = _tg_user(411)
+    _store(admin_ids=[ouid])
+    assert client.post(f"/api/admin/aksiya-kod/{t['id']}/berildi", headers=other).status_code == 403
+
+
+def test_rejected_order_returns_gift_code_to_pool(client):
+    from backend.app.models import Aksiya, AksiyaKod, Order
+    from backend.app.services.aksiya import kodni_qaytarish
+    seller, uid = _tg_user(412)
+    sid, pid = _store(admin_ids=[uid])
+    client.post(f"/api/admin/stores/{sid}/aksiya", headers=seller, json={"kodlar_soni": 1, "oraliq": 1})
+    _, bid = _register(client, "rad@example.test")
+    oid = _tolangan_buyurtma(client, seller, sid, pid, bid)
+    with SessionLocal() as db:
+        kodni_qaytarish(db, db.get(Order, oid)); db.commit()
+        k = db.query(AksiyaKod).one()
+        assert (k.holat, k.order_id, k.navbat) == ("kutilmoqda", None, 2)
+    oid2 = _tolangan_buyurtma(client, seller, sid, pid, bid)
+    with SessionLocal() as db:
+        assert db.query(AksiyaKod).one().order_id == oid2
+
+
+def test_price_raise_during_gift_campaign_warns_super_admin(client, monkeypatch):
+    from backend.app.services import aksiya as aksiya_service
+    sent = []
+    monkeypatch.setattr(aksiya_service, "notify_user", lambda tg, text: sent.append((tg, text)) or True)
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "900")
+    seller, uid = _tg_user(413)
+    sid, pid = _store(admin_ids=[uid])
+    body = {"nomi": "P", "narxi": 100, "skidka_foizi": 10}
+    assert client.patch(f"/api/admin/products/{pid}", headers=seller, json=body).json()["ogohlantirish"] is None  # aksiya yo'q
+    client.post(f"/api/admin/stores/{sid}/aksiya", headers=seller, json={"kodlar_soni": 1, "oraliq": 5})
+    assert client.patch(f"/api/admin/products/{pid}", headers=seller, json={**body, "narxi": 90}).json()["ogohlantirish"] is None  # arzonlatish — mumkin
+    r = client.patch(f"/api/admin/products/{pid}", headers=seller, json={"nomi": "P", "narxi": 150, "skidka_foizi": 0}).json()
+    assert "narx oshirildi" in r["ogohlantirish"] and "olib tashlandi" in r["ogohlantirish"]
+    assert sent and sent[0][0] == 900 and "qimor xavfi" in sent[0][1]
+    admin, _ = _tg_user(900)
+    w = client.get("/api/super-admin/aksiya-ogohlantirishlari", headers=admin).json()
+    assert w[0]["store_id"] == sid and len(w[0]["ogohlantirishlar"]) == 1
+    assert client.get("/api/super-admin/aksiya-ogohlantirishlari", headers=seller).status_code == 403

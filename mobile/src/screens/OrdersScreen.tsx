@@ -122,6 +122,13 @@ export default function OrdersScreen({ navigation }: any) {
               <Line a="Olish usuli" b={o.yetkazish_turi === "pickup" ? "Punkt / olib ketish" : "Kuryer"} />
               {rad && <Text style={s.refund}>↩️ Mijoz rad etdi — qaytarilgan summa: {money(o.qaytarilgan_summa || 0)} som</Text>}
               {!!o.kod && <Text style={s.kod}>🔑 Buyurtma kodi: {o.kod}</Text>}
+              {!!o.sovga_kodi && (
+                <View style={[s.sovga, o.sovga_berildi && { opacity: 0.6 }]}>
+                  <Text style={s.sovgaSarlavha}>{o.sovga_berildi ? "🎁 Sovg'a olindi" : "🎉 Sizga sovg'a bor!"}</Text>
+                  <Text style={s.sovgaKod}>{o.sovga_kodi}</Text>
+                  {!o.sovga_berildi && <Text style={s.sovgaIzoh}>Sovg'a nimaligi — sir 🤫 Shu kodni do'konga ko'rsating va sovg'angizni oling.</Text>}
+                </View>
+              )}
               {!o.kod && !tolovKutmoqda && o.holat !== "bekor_qilindi" && <Text style={s.muted}>Kod to'lov tasdiqlangach beriladi.</Text>}
 
               <View style={s.actions}>
@@ -190,6 +197,10 @@ const s = StyleSheet.create({
   sep: { height: 1, backgroundColor: colors.lineSoft, marginVertical: 8 },
   refund: { color: colors.sale, fontWeight: "800", marginTop: 8 },
   kod: { color: colors.store, fontWeight: "900", marginTop: 8, fontSize: font.h3, letterSpacing: 1 },
+  sovga: { marginTop: 10, alignItems: "center", padding: 12, borderRadius: 14, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.brand, backgroundColor: colors.brandSoft },
+  sovgaSarlavha: { color: colors.brandDark, fontWeight: "900", fontSize: font.h3 },
+  sovgaKod: { color: colors.text, fontWeight: "900", fontSize: 26, letterSpacing: 3, marginTop: 4 },
+  sovgaIzoh: { color: colors.textMuted, fontSize: font.small, textAlign: "center", marginTop: 4 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
   act: { paddingHorizontal: 12, height: 38, borderRadius: radius.sm, borderWidth: 1.5, justifyContent: "center" },
   modalBg: { flex: 1, backgroundColor: "rgba(0,0,0,0.45)", justifyContent: "flex-end" },

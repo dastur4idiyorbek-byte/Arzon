@@ -59,6 +59,9 @@ export type CartLine = {
 export type Order = {
   id: number;
   kod: string;
+  /** 🎁 Sovg'a aksiyasi kodi — bu xaridga sovg'a chiqqan bo'lsa (nimaligi aytilmaydi). */
+  sovga_kodi?: string | null;
+  sovga_berildi?: boolean;
   jami_narx: number;
   holat: string;
   mahsulotlar: any[];
