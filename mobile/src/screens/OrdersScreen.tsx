@@ -15,11 +15,14 @@ import { Loader } from "./panels/PanelUI";
 import { useAuth } from "../auth/AuthContext";
 import { Badge, Input, PrimaryButton } from "../ui/Form";
 import { pickImage, uploadImage } from "../upload";
+import { QrKod } from "../ui/QrKod";
+import { googleMapsUrl, openUrl } from "../maps";
 
 export const HOLAT: Record<string, { t: string; tone: "ok" | "warn" | "bad" | "info" }> = {
   tolov_kutilmoqda: { t: "💳 To'lov kutilmoqda", tone: "warn" },
   yangi: { t: "🆕 Yangi", tone: "info" },
   tayyorlanmoqda: { t: "📦 Tayyorlanmoqda", tone: "warn" },
+  tayyor: { t: "✅ Olib ketishga tayyor", tone: "ok" },
   yolda: { t: "🚚 Yo'lda", tone: "info" },
   topshirildi: { t: "✅ Topshirildi", tone: "ok" },
   bekor_qilindi: { t: "❌ Bekor qilindi", tone: "bad" },
@@ -121,13 +124,24 @@ export default function OrdersScreen({ navigation }: any) {
               {!!o.hudud_nomi && <Line a="Hudud" b={o.hudud_nomi} />}
               {!!(o.yetkazish_vaqti || o.boshlanish_soati) && <Line a="Yetkazish vaqti" b={String(o.yetkazish_vaqti || o.boshlanish_soati)} />}
               <Line a="Olish usuli" b={o.yetkazish_turi === "pickup" ? "Punkt / olib ketish" : "Kuryer"} />
+              {!!o.olish_joyi && !tugagan && o.holat !== "bekor_qilindi" && <OlishJoyi j={o.olish_joyi} tayyor={o.holat === "tayyor"} />}
               {rad && <Text style={s.refund}>↩️ Mijoz rad etdi — qaytarilgan summa: {money(o.qaytarilgan_summa || 0)} som</Text>}
-              {!!o.kod && <Text style={s.kod}>🔑 Buyurtma kodi: {o.kod}</Text>}
+              {!!o.kod && !tugagan && (
+                <View style={s.qrBlok}>
+                  <QrKod matn={`ARZON:${o.kod}`} olcham={170} />
+                  <Text style={s.kod}>{o.kod}</Text>
+                  <Text style={s.qrIzoh}>{o.yetkazish_turi === "pickup"
+                    ? "Olishga borganda shu QR ni ko'rsating — sotuvchi skaner qiladi."
+                    : "Kuryerga shu kodni ayting."}</Text>
+                </View>
+              )}
+              {!!o.kod && tugagan && <Text style={s.kodKichik}>🔑 Buyurtma kodi: {o.kod}</Text>}
               {!!o.sovga_kodi && (
                 <View style={[s.sovga, o.sovga_berildi && { opacity: 0.6 }]}>
                   <Text style={s.sovgaSarlavha}>{o.sovga_berildi ? "🎁 Sovg'a olindi" : "🎉 Sizga sovg'a bor!"}</Text>
+                  {!o.sovga_berildi && <View style={{ marginTop: 8 }}><QrKod matn={`ARZON-SOVGA:${o.sovga_kodi}`} olcham={130} /></View>}
                   <Text style={s.sovgaKod}>{o.sovga_kodi}</Text>
-                  {!o.sovga_berildi && <Text style={s.sovgaIzoh}>Sovg'a nimaligi — sir 🤫 Shu kodni do'konga ko'rsating va sovg'angizni oling.</Text>}
+                  {!o.sovga_berildi && <Text style={s.sovgaIzoh}>Sovg'a nimaligi — sir 🤫 Shu QR ni do'konga ko'rsating va sovg'angizni oling.</Text>}
                 </View>
               )}
               {!o.kod && !tolovKutmoqda && o.holat !== "bekor_qilindi" && <Text style={s.muted}>Kod to'lov tasdiqlangach beriladi.</Text>}
@@ -167,6 +181,21 @@ export default function OrdersScreen({ navigation }: any) {
   );
 }
 
+function OlishJoyi({ j, tayyor }: { j: NonNullable<Order["olish_joyi"]>; tayyor: boolean }) {
+  const xarita = j.google_maps_link || googleMapsUrl(j.lat, j.lng, j.manzil);
+  return (
+    <View style={[s.joy, tayyor && s.joyTayyor]}>
+      <Text style={s.joySarlavha}>{tayyor ? "✅ Tayyor — olib ketishingiz mumkin" : "📍 Qayerdan olasiz"}</Text>
+      {!!j.nomi && <Text style={s.joyNomi}>{j.nomi}</Text>}
+      {!!j.manzil && <Text style={s.muted}>{j.manzil}</Text>}
+      {!!j.ish_vaqti && <Text style={s.muted}>🕘 {j.ish_vaqti}</Text>}
+      {!!xarita && (
+        <TouchableOpacity onPress={() => openUrl(xarita)}><Text style={s.joyLink}>🗺 Xaritada ochish</Text></TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
 function Line({ a, b, bold }: { a: string; b: string; bold?: boolean }) {
   return (
     <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 2, gap: 8 }}>
@@ -197,7 +226,15 @@ const s = StyleSheet.create({
   item: { color: colors.text, fontSize: font.body, paddingVertical: 1 },
   sep: { height: 1, backgroundColor: colors.lineSoft, marginVertical: 8 },
   refund: { color: colors.sale, fontWeight: "800", marginTop: 8 },
-  kod: { color: colors.store, fontWeight: "900", marginTop: 8, fontSize: font.h3, letterSpacing: 1 },
+  kod: { color: colors.text, fontWeight: "900", marginTop: 8, fontSize: 22, letterSpacing: 4 },
+  kodKichik: { color: colors.textMuted, fontWeight: "700", marginTop: 8 },
+  qrBlok: { alignItems: "center", marginTop: 12, padding: 14, borderRadius: 16, backgroundColor: colors.bgSoft },
+  qrIzoh: { color: colors.textMuted, fontSize: font.small, textAlign: "center", marginTop: 4 },
+  joy: { marginTop: 10, padding: 12, borderRadius: radius.md, backgroundColor: colors.bgSoft, gap: 2 },
+  joyTayyor: { backgroundColor: colors.storeSoft, borderWidth: 1.5, borderColor: colors.store },
+  joySarlavha: { fontWeight: "900", color: colors.text, marginBottom: 2 },
+  joyNomi: { fontWeight: "800", color: colors.text },
+  joyLink: { color: colors.info, fontWeight: "800", marginTop: 4 },
   sovga: { marginTop: 10, alignItems: "center", padding: 12, borderRadius: 14, borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.brand, backgroundColor: colors.brandSoft },
   sovgaSarlavha: { color: colors.brandDark, fontWeight: "900", fontSize: font.h3 },
   sovgaKod: { color: colors.text, fontWeight: "900", fontSize: 26, letterSpacing: 3, marginTop: 4 },

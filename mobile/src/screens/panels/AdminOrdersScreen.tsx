@@ -2,7 +2,8 @@
  * Do'kon admini — buyurtmalar.
  * Backend: GET /api/admin/stores/{id}/orders,
  *   POST /api/admin/orders/{id}/payment/accept | payment/reject (chek tekshiruvi),
- *   POST /api/admin/orders/{id}/accept (tayyorlashga qabul), POST /api/admin/orders/{id}/delivered.
+ *   POST /api/admin/orders/{id}/accept (tayyorlashga qabul), POST /api/admin/orders/{id}/tayyor
+ *   (punktdan olinadigan — «tayyor, keling» xabari), POST /api/admin/orders/{id}/delivered.
  */
 import React, { useCallback, useMemo, useState } from "react";
 import { View, StyleSheet, FlatList, RefreshControl, Alert, Image, TouchableOpacity } from "react-native";
@@ -19,6 +20,7 @@ const HOLAT: Record<string, { t: string; tone: "ok" | "warn" | "bad" | "info" }>
   tolov_kutilmoqda: { t: "💳 To'lov kutilmoqda", tone: "warn" },
   yangi: { t: "🆕 Yangi", tone: "info" },
   tayyorlanmoqda: { t: "👨‍🍳 Tayyorlanmoqda", tone: "warn" },
+  tayyor: { t: "✅ Olib ketishga tayyor", tone: "ok" },
   yolda: { t: "🚚 Yo'lda", tone: "info" },
   topshirildi: { t: "✅ Topshirildi", tone: "ok" },
   bekor_qilindi: { t: "❌ Bekor qilindi", tone: "bad" },
@@ -64,6 +66,7 @@ export default function AdminOrdersScreen({ route }: any) {
     ]);
   }
   const qabul = (o: any) => post(`/api/admin/orders/${o.id}/accept`, undefined, "Buyurtma qabul qilindi");
+  const tayyor = (o: any) => post(`/api/admin/orders/${o.id}/tayyor`, undefined, "Mijozga «tayyor» xabari yuborildi");
   const topshir = (o: any) => post(`/api/admin/orders/${o.id}/delivered`, undefined, "Topshirildi");
 
   if (loading) return <Loader />;
@@ -136,9 +139,17 @@ export default function AdminOrdersScreen({ route }: any) {
                 <Btn label="▶ Qabul qilish" tone="store" disabled={busy} onPress={() => qabul(o)} style={{ flex: 1 }} />
               </View>
             )}
-            {(o.holat === "tayyorlanmoqda" || o.holat === "yolda") && !platformaKuryeri && (
+            {o.holat === "tayyorlanmoqda" && o.yetkazish_turi === "pickup" && (
               <View style={s.actions}>
-                <Btn label="✅ Topshirildi" tone="store" disabled={busy} onPress={() => topshir(o)} style={{ flex: 1 }} />
+                <Btn label="📣 Tayyor — mijozni chaqirish" tone="store" disabled={busy} onPress={() => tayyor(o)} style={{ flex: 1 }} />
+              </View>
+            )}
+            {o.holat === "tayyor" && (
+              <Text style={s.hint}>Mijoz kelganda «QR / kod tekshirish» bo'limida QR ni skaner qiling va topshiring.</Text>
+            )}
+            {(o.holat === "tayyorlanmoqda" || o.holat === "tayyor" || o.holat === "yolda") && !platformaKuryeri && (
+              <View style={s.actions}>
+                <Btn label="✅ Topshirildi" tone={o.holat === "tayyor" ? "store" : "ghost"} disabled={busy} onPress={() => topshir(o)} style={{ flex: 1 }} />
               </View>
             )}
             {(o.holat === "tayyorlanmoqda" || o.holat === "yolda") && platformaKuryeri && (

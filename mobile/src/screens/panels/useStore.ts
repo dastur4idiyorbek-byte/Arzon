@@ -7,7 +7,7 @@ export type AdminStore = {
   id: number; nomi: string; turi: string; tarif_turi: string; holat: string; ochiq: boolean;
   yetkazish_rejimi: string; mahsulot_limiti: number | null; tolov_usullari: any[]; obuna_tugashi: string | null;
   logo?: string | null; logotip?: string | null; manzil?: string | null; ish_vaqti?: string | null;
-  mahsulot_soni?: number; yangi_buyurtmalar?: number;
+  mahsulot_soni?: number; yangi_buyurtmalar?: number; chek_kutmoqda?: number; punktlar_soni?: number;
 };
 
 export function obunaTugagan(s?: AdminStore | null): boolean {

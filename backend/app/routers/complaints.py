@@ -1,5 +1,5 @@
 """Customer complaints (the super-admin side lives in super_admin.py)."""
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -8,6 +8,7 @@ from ..database import get_db
 from ..models import Order, Shikoyat, Store, User
 from ..security import get_current_user
 from ..services.push import push_store_admins
+from ..services.super_xabar import super_adminlarga
 
 router = APIRouter(prefix="/api/shikoyat", tags=["shikoyat"])
 
@@ -25,7 +26,7 @@ def complaint_out(c: Shikoyat) -> dict:
 
 
 @router.post("")
-def create_complaint(payload: ShikoyatBody, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def create_complaint(payload: ShikoyatBody, background: BackgroundTasks, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     order = db.get(Order, payload.order_id)
     if order is None or order.user_id != user.id:
         raise HTTPException(404, "Buyurtma topilmadi.")
@@ -38,6 +39,11 @@ def create_complaint(payload: ShikoyatBody, db: Session = Depends(get_db), user:
     db.refresh(complaint)
     push_store_admins(db, db.get(Store, order.store_id), "Yangi shikoyat", f"Buyurtma #{order.id} bo'yicha shikoyat keldi.",
                       {"type": "complaint", "complaint_id": complaint.id})
+    store = db.get(Store, order.store_id)
+    dokon = store.nomi if store else "Do'kon"
+    background.add_task(super_adminlarga, "⚠️ Yangi shikoyat",
+                        f"{dokon} — buyurtma #{order.id}: {complaint.matn[:120]}",
+                        {"type": "super_admin", "bolim": "shikoyatlar"})
     return complaint_out(complaint)
 
 

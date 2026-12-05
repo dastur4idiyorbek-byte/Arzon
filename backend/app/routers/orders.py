@@ -11,6 +11,7 @@ from ..database import get_db
 from ..models import (sotuv_narxi, Order, Product, Store, PickupPoint, PromoCode, User, Media, YetkazishHudud,
                       PlatformaSozlama, _now, _as_aware)
 from ..security import get_current_user
+from ..services.push import push_store_admins
 
 router = APIRouter(prefix="/api", tags=["orders"])
 
@@ -35,9 +36,43 @@ def _money(value) -> Decimal:
     return Decimal(str(value or 0)).quantize(Decimal("0.01"))
 
 
+def _punktlar_bor(db: Session, store_id: int) -> bool:
+    return db.scalar(select(PickupPoint.id).where(PickupPoint.store_id == store_id, PickupPoint.holat == "faol",
+                                                  PickupPoint.rasm_url.is_not(None), PickupPoint.lokatsiya_lat.is_not(None)).limit(1)) is not None
+
+
 def _faqat_platforma(db: Session) -> bool:
     setting = db.scalar(select(PlatformaSozlama).limit(1))
     return bool(setting and setting.faqat_platforma_kuryeri)
+
+
+def yetkazish_yoqilgan(db: Session) -> bool:
+    setting = db.scalar(select(PlatformaSozlama).limit(1))
+    return bool(setting and setting.yetkazish_yoqilgan)
+
+
+@router.get("/sozlamalar")
+def public_settings(db: Session = Depends(get_db)):
+    """Ilova uchun ochiq sozlamalar: yetkazib berish yoqilganmi (o'chiq bo'lsa — faqat punktdan olib ketish)."""
+    return {"yetkazish_yoqilgan": yetkazish_yoqilgan(db)}
+
+
+def olish_joyi(db: Session, o: Order, store: Store | None) -> dict | None:
+    """Xaridor buyurtmani qayerdan olib ketadi: tanlangan punkt yoki (punkt bo'lmasa) do'kon manzili."""
+    if o.yetkazish_turi != "pickup":
+        return None
+    pp = db.get(PickupPoint, o.pickup_point_id) if o.pickup_point_id else None
+    if pp is not None:
+        return {"nomi": pp.nomi, "manzil": pp.manzil, "ish_vaqti": pp.ish_vaqti,
+                "lat": float(pp.lokatsiya_lat) if pp.lokatsiya_lat is not None else None,
+                "lng": float(pp.lokatsiya_lng) if pp.lokatsiya_lng is not None else None,
+                "google_maps_link": pp.google_maps_link, "rasm_url": pp.rasm_url}
+    if store is None:
+        return None
+    return {"nomi": store.nomi, "manzil": store.manzil, "ish_vaqti": store.ish_vaqti,
+            "lat": float(store.lokatsiya_lat) if store.lokatsiya_lat is not None else None,
+            "lng": float(store.lokatsiya_lng) if store.lokatsiya_lng is not None else None,
+            "google_maps_link": None, "rasm_url": None, "tel": store.tel}
 
 
 def _new_order_code(db: Session) -> str:
@@ -55,7 +90,8 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db), user: User
         raise HTTPException(400, "Savat bo'sh.")
     if payload.yetkazish_turi not in ("kuryer", "pickup"):
         raise HTTPException(400, "yetkazish_turi kuryer yoki pickup bo'lishi kerak.")
-    if payload.yetkazish_turi == "kuryer" and not (payload.manzil or "").strip() and payload.lokatsiya_lat is None:
+    yetkazish_bor = yetkazish_yoqilgan(db)
+    if payload.yetkazish_turi == "kuryer" and yetkazish_bor and not (payload.manzil or "").strip() and payload.lokatsiya_lat is None:
         raise HTTPException(400, "Kuryer uchun manzil yoki lokatsiya majburiy.")
 
     grouped: dict[int, list[tuple[Product, CartItem]]] = {}
@@ -104,11 +140,15 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db), user: User
             # Cafes require full prepayment and have no delivery schedule selection.
             delivery_type = "pickup"
             oldindan, qoldiq = total, Decimal("0")
+        elif delivery_type == "kuryer" and not yetkazish_bor:
+            raise HTTPException(400, "Hozircha yetkazib berish yo'q — buyurtmani olib ketish punktidan olasiz.")
         elif delivery_type == "pickup":
             if store.tarif_turi == "lite":
                 pp = db.get(PickupPoint, payload.pickup_point_id) if payload.pickup_point_id else None
                 if pp is None or pp.store_id != store_id or not pp.rasm_url or pp.lokatsiya_lat is None or pp.lokatsiya_lng is None:
-                    raise HTTPException(400, "Lite do'konida rasm va GPS li punkt majburiy.")
+                    raise HTTPException(400, f"«{store.nomi}» uchun olib ketish punktini tanlang."
+                                        if _punktlar_bor(db, store_id) else
+                                        f"«{store.nomi}» hali olib ketish punktini qo'shmagan — hozircha buyurtma berib bo'lmaydi.")
             elif payload.pickup_point_id:
                 pp = db.get(PickupPoint, payload.pickup_point_id)
                 if pp is None or pp.store_id != store_id:
@@ -172,6 +212,7 @@ def _order_out(db: Session, o: Order, stores: dict, zones: dict, sovgalar: dict 
             "hudud_nomi": o.hudud_nomi, "boshlanish_soati": o.boshlanish_soati, "yetkazish_vaqti": vaqt,
             "manzil": o.manzil, "chek_rasm_url": o.chek_rasm_url,
             "mijoz_rad_etdi": o.holat == "mijoz_rad_etdi",
+            "olish_joyi": olish_joyi(db, o, store),
             # 🎁 Sovg'a: nimaligi aytilmaydi — mijoz kodni do'konga ko'rsatadi.
             "sovga_kodi": sovga.kod if sovga else None, "sovga_berildi": bool(sovga and sovga.holat == "berildi"),
             "yaratilgan_vaqt": o.yaratilgan_vaqt.isoformat() if o.yaratilgan_vaqt else None}
@@ -229,6 +270,10 @@ async def order_receipt(order_id: int, chek: UploadFile = File(...), db: Session
     order.ai_ochigan_summa = result.get("summa")
     order.ai_xulosasi = result.get("xulosa")
     db.commit()
+    # Zanjir: sotuvchi chekni darhol ko'rsin, aks holda buyurtma «to'lov kutilmoqda»da osilib qoladi.
+    push_store_admins(db, db.get(Store, order.store_id), "💳 To'lov cheki keldi",
+                      f"#{order.id} buyurtma — chekni tekshirib, to'lovni tasdiqlang.",
+                      {"type": "store_orders", "store_id": order.store_id, "order_id": order.id})
     return {"ok": True, "tolov_holati": order.tolov_holati, "ai_xulosasi": order.ai_xulosasi}
 
 

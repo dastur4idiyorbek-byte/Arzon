@@ -9,6 +9,7 @@ import { View, StyleSheet, Alert, Image, TouchableOpacity, Switch, ScrollView } 
 import { Text } from "../../ui/Matn";
 import { Ionicons } from "../../ui/Ikonka";
 import { api, authHeader, money, xatoMatni } from "../../api";
+import { setYetkazishKesh } from "../../sozlamalar";
 import { colors, radius, spacing, font, border } from "../../theme";
 import { TolovUsuli, toliqUrl } from "../../types";
 import { openUrl } from "../../maps";
@@ -403,13 +404,28 @@ function Tariflar() {
 function Hududlar() {
   const { data, loading, reload } = useList("/api/super-admin/zones");
   const [faqat, setFaqat] = useState(false);
+  const [yetkazish, setYetkazish] = useState(false);
   const [forma, setForma] = useState<any | null>(null);
   const [busy, setBusy] = useState(false);
   const prompt = usePrompt();
 
   useEffect(() => {
-    api<any>("/api/super-admin/platform-setting").then((r) => { if (r.ok) setFaqat(!!r.data?.faqat_platforma_kuryeri); });
+    api<any>("/api/super-admin/platform-setting").then((r) => {
+      if (r.ok) { setFaqat(!!r.data?.faqat_platforma_kuryeri); setYetkazish(!!r.data?.yetkazish_yoqilgan); }
+    });
   }, []);
+
+  function toggleYetkazish(v: boolean) {
+    Alert.alert(v ? "Yetkazib berishni yoqish" : "Yetkazib berishni o'chirish",
+      v ? "Xaridorlar savatda «Yetkazib berish»ni tanlay oladi, sotuvchilarda yetkazish sozlamasi va kuryer paneli ochiladi."
+        : "Yangi buyurtmalar faqat punktdan olib ketiladi. Yo'ldagi buyurtmalarga ta'sir qilmaydi.",
+      [{ text: "Bekor", style: "cancel" }, { text: v ? "Yoqish" : "O'chirish", onPress: async () => {
+        setYetkazish(v);
+        const r = await api("/api/super-admin/yetkazish", { method: "POST", body: { yoqilgan: v } });
+        if (!r.ok) { setYetkazish(!v); Alert.alert("Xatolik", xatoMatni(r.status, r.data)); }
+        else setYetkazishKesh(v);
+      } }]);
+  }
 
   async function togglePlatforma(v: boolean) {
     setFaqat(v);
@@ -443,6 +459,17 @@ function Hududlar() {
   if (loading) return <Loader />;
   return (
     <>
+      <Card>
+        <View style={s.switchRow}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={s.h3}>🚚 Yetkazib berish</Text>
+            <Text style={s.muted}>{yetkazish ? "Yoqilgan — xaridorlar kuryer orqali buyurtma bera oladi."
+              : "O'chiq — hozircha faqat olib ketish punktidan. Vaqti kelganda shu yerda yoqasiz."}</Text>
+          </View>
+          <Switch value={yetkazish} onValueChange={toggleYetkazish} />
+        </View>
+      </Card>
+
       <Card>
         <View style={s.switchRow}>
           <View style={{ flex: 1, paddingRight: 10 }}>

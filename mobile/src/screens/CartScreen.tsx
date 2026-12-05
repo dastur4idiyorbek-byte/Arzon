@@ -1,6 +1,7 @@
 /**
  * Savat va buyurtma berish. Har bir do'kon alohida buyurtma (backend ham shunday ishlaydi):
- *  • Kafe: "Kafe kuryeri" yoki "Saboy", jadvalsiz, 100% oldindan.
+ *  • Yetkazib berish super-admin kaliti bilan yoqiladi (useYetkazish). O'chiq — faqat punktdan olib ketish.
+ *  • Kafe: saboy (kafedan olib ketish), 100% oldindan.
  *  • Magazin / Punktdan olish: 100% oldindan (Lite punktda rasm + xarita majburiy).
  *  • Magazin / Yetkazib berish: hudud + soat oralig'i, manzil/GPS.
  *      Oldindan = 50% tovar + 100% kuryer; qo'liga borganda = qolgan 50% tovar.
@@ -18,13 +19,14 @@ import { useRequireAuth } from "../auth/AuthContext";
 import { Chips, Input, PrimaryButton } from "../ui/Form";
 import { joriyJoy } from "../location";
 import { googleMapsUrl, yandexMapsUrl, openUrl } from "../maps";
+import { useYetkazish } from "../sozlamalar";
 
 type Tur = "pickup" | "kuryer";
 type Sozlama = {
   tur: Tur; pickupId: number | null; hududId: number | null; manzil: string;
   lat: number | null; lng: number | null; platformaHudud?: boolean;
 };
-const BOSH: Sozlama = { tur: "kuryer", pickupId: null, hududId: null, manzil: "", lat: null, lng: null };
+const BOSH: Sozlama = { tur: "pickup", pickupId: null, hududId: null, manzil: "", lat: null, lng: null };
 
 /** "14:00" / "14:00-16:00" / "14" -> 14 */
 function boshlanishSoat(h?: Hudud | null): number | null {
@@ -35,6 +37,7 @@ function boshlanishSoat(h?: Hudud | null): number | null {
 export default function CartScreen({ navigation }: any) {
   const { lines, changeQty, removeStore, keyOf } = useCart();
   const kirish = useRequireAuth();
+  const yetkazish = useYetkazish();
   const [stores, setStores] = useState<Record<number, StoreDetail>>({});
   const [sozlama, setSozlama] = useState<Record<number, Sozlama>>({});
   const [hududlar, setHududlar] = useState<Record<string, Hudud[]>>({});
@@ -58,7 +61,11 @@ export default function CartScreen({ navigation }: any) {
     });
   }, [idKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const sz = (id: number): Sozlama => sozlama[id] || BOSH;
+  const sz = (id: number): Sozlama => {
+    const v = sozlama[id] || BOSH;
+    // Yetkazib berish o'chiq (yoki kafe — backend kafeni doim saboy qiladi) → faqat olib ketish.
+    return yetkazish && stores[id]?.turi !== "kafe" ? v : { ...v, tur: "pickup" };
+  };
   const setSz = (id: number, p: Partial<Sozlama>) => setSozlama((s) => ({ ...s, [id]: { ...(s[id] || BOSH), ...p } }));
 
   /** Do'kon uchun tegishli hududlar (do'kon o'zi yetkazsa — o'z jadvali, platforma bo'lsa — umumiy). */
@@ -123,8 +130,10 @@ export default function CartScreen({ navigation }: any) {
     if (st.sotish_toxtatilgan) return `${st.nomi}: hozircha sotish to'xtatilgan.`;
     if (st.turi === "kafe" && st.ochiq === false) return `${st.nomi}: kafe hozir yopiq.`;
     const s = sz(id);
-    if (st.turi === "kafe") return s.tur === "kuryer" && !s.manzil.trim() && s.lat == null ? "Kafe kuryeri uchun manzil yoki joylashuv kiriting." : null;
+    if (st.turi === "kafe") return null;
     if (s.tur === "pickup") {
+      const pts = punktlar[id];
+      if (st.tarif_turi === "lite" && pts && pts.length === 0) return `${st.nomi} hali olib ketish punktini qo'shmagan — hozircha bu do'kondan buyurtma berib bo'lmaydi.`;
       if (st.tarif_turi === "lite" && !s.pickupId) return `${st.nomi}: olib ketish punktini tanlang.`;
       return null;
     }
@@ -232,18 +241,41 @@ export default function CartScreen({ navigation }: any) {
               {/* Olish usuli */}
               <Text style={s.sub}>{kafe ? "Qanday olasiz?" : "Olish usuli"}</Text>
               {kafe ? (
-                <Chips value={x.tur} onChange={(k) => setSz(id, { tur: k as Tur })}
-                  items={[{ key: "kuryer", label: "🛵 Kafe kuryeri" }, { key: "pickup", label: "🥡 Saboy" }]} />
-              ) : (
+                <View style={s.info}>
+                  <Text style={s.infoText}>🥡 Saboy — tayyor bo'lgach kafedan olib ketasiz.</Text>
+                  {!!st?.manzil && <Text style={s.muted}>📍 {st.manzil}</Text>}
+                </View>
+              ) : yetkazish ? (
                 <Chips value={x.tur} onChange={(k) => setSz(id, { tur: k as Tur })}
                   items={[{ key: "pickup", label: "📦 Punktdan olish" }, { key: "kuryer", label: "🚚 Yetkazib berish" }]} />
+              ) : (
+                <View style={s.info}>
+                  <Text style={s.infoText}>📦 Hozircha faqat olib ketish punktidan olasiz.</Text>
+                  <Text style={s.muted}>Buyurtma tayyor bo'lgach xabar keladi — QR kodni ko'rsatib olasiz.</Text>
+                </View>
               )}
 
               {!kafe && x.tur === "pickup" && (
                 <View>
                   {pts === undefined && <Text style={s.muted}>Punktlar yuklanmoqda…</Text>}
                   {pts === null && <Text style={s.warn}>Punktlar ro'yxatini olib bo'lmadi.{st?.tarif_turi === "lite" ? " Lite do'kondan punktsiz buyurtma berib bo'lmaydi." : ""}</Text>}
-                  {pts && pts.length === 0 && <Text style={s.warn}>Do'konda hozircha punkt yo'q.</Text>}
+                  {pts && pts.length === 0 && (st?.tarif_turi === "lite" ? (
+                    <Text style={s.warn}>Do'kon hali olib ketish punktini qo'shmagan — hozircha buyurtma berib bo'lmaydi.</Text>
+                  ) : (
+                    <View style={s.punkt}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.lname}>🏪 Do'konning o'zidan olasiz</Text>
+                        {!!st?.manzil && <Text style={s.muted}>{st.manzil}</Text>}
+                        {!!st?.ish_vaqti && <Text style={s.muted}>🕘 {st.ish_vaqti}</Text>}
+                        {st?.lokatsiya_lat != null && (
+                          <TouchableOpacity onPress={() => openUrl(googleMapsUrl(st.lokatsiya_lat, st.lokatsiya_lng, st.manzil || undefined))}>
+                            <Text style={s.link}>🗺 Xaritada ko'rish</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                      <Ionicons name="checkmark-circle" size={22} color={colors.store} />
+                    </View>
+                  ))}
                   {(pts || []).map((p) => (
                     <TouchableOpacity key={p.id} onPress={() => setSz(id, { pickupId: p.id })} style={[s.punkt, x.pickupId === p.id && s.punktOn]}>
                       {p.rasm_url ? <Image source={{ uri: toliqUrl(p.rasm_url)! }} style={s.pimg} /> : null}
@@ -374,6 +406,8 @@ const s = StyleSheet.create({
   link: { color: colors.info, fontWeight: "700", fontSize: font.small },
   gps: { height: 44, borderRadius: radius.md, backgroundColor: colors.infoSoft, alignItems: "center", justifyContent: "center", marginBottom: 6 },
   gpsText: { color: colors.info, fontWeight: "800" },
+  info: { padding: 10, borderRadius: radius.md, backgroundColor: colors.storeSoft, gap: 4 },
+  infoText: { color: colors.text, fontWeight: "700", fontSize: font.small },
   narx: { marginTop: 10, padding: 10, borderRadius: radius.md, backgroundColor: colors.bgSoft },
   promoRow: { flexDirection: "row", gap: 8, marginBottom: 8 },
   promoIn: { flex: 1, height: 46, borderRadius: radius.md, paddingHorizontal: 14, backgroundColor: colors.bg, color: colors.text, ...border.hair },

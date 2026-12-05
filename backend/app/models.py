@@ -272,6 +272,8 @@ class PlatformaSozlama(Base):
     __tablename__ = "platforma_sozlamalari"
     id: Mapped[int] = mapped_column(primary_key=True)
     faqat_platforma_kuryeri: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Yetkazib berish (kuryer). Boshlanishida o'chiq — faqat punktdan olib ketish; vaqti kelganda super-admin yoqadi.
+    yetkazish_yoqilgan: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
 
 
 class Shikoyat(Base):

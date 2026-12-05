@@ -14,3 +14,5 @@ apscheduler==3.11.0
 google-genai==1.16.1
 anthropic==0.42.0
 pytest==8.3.5
+Pillow>=10.4
+zxing-cpp>=2.2,<4

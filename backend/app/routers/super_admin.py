@@ -12,6 +12,7 @@ from ..models import (SotuvchiSorovi, ObunaTarif, Store, User, PlatformaTolovUsu
 from ..security import get_current_user, require_super_admin
 from ..services.push import all_tokens, push_user, send_push_many
 from ..services.telegram import notify_user as tg_notify
+from ..services.super_xabar import super_adminlarga
 from .complaints import complaint_out
 
 router = APIRouter(prefix="/api/super-admin", tags=["super-admin"])
@@ -89,6 +90,7 @@ class ZoneBody(BaseModel):
 @router.post("/seller-requests")
 def create_seller_request(
     payload: SellerRequestBody,
+    background: BackgroundTasks,
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -131,6 +133,10 @@ def create_seller_request(
     db.add(request)
     db.commit()
     db.refresh(request)
+    turi = {"yangi": "Yangi sotuvchi arizasi", "yangilash": "Obunani yangilash arizasi", "pro_otish": "Pro ga o'tish arizasi"}[payload.sorov_turi]
+    background.add_task(super_adminlarga, f"🧾 {turi}",
+                        f"{data['dokon_nomi']} — {payload.tarif_turi.upper()} ({data['fish']}). Panelda ko'rib chiqing.",
+                        {"type": "super_admin", "bolim": "arizalar"})
     return {"id": request.id, "holat": request.holat}
 
 
@@ -468,7 +474,24 @@ def remove_courier(user_id: int, db: Session = Depends(get_db), _: User = Depend
 @router.get("/platform-setting")
 def get_platform_setting(db: Session = Depends(get_db), _: User = Depends(require_super_admin)):
     setting = db.scalar(select(PlatformaSozlama).limit(1))
-    return {"faqat_platforma_kuryeri": bool(setting and setting.faqat_platforma_kuryeri)}
+    return {"faqat_platforma_kuryeri": bool(setting and setting.faqat_platforma_kuryeri),
+            "yetkazish_yoqilgan": bool(setting and setting.yetkazish_yoqilgan)}
+
+
+class YetkazishBody(BaseModel):
+    yoqilgan: bool
+
+
+@router.post("/yetkazish")
+def set_delivery(body: YetkazishBody, db: Session = Depends(get_db), _: User = Depends(require_super_admin)):
+    """Yetkazib berishni yoqish/o'chirish. O'chiq — xaridorlar faqat punktdan olib ketadi."""
+    setting = db.scalar(select(PlatformaSozlama).limit(1))
+    if setting is None:
+        setting = PlatformaSozlama(faqat_platforma_kuryeri=False)
+        db.add(setting)
+    setting.yetkazish_yoqilgan = body.yoqilgan
+    db.commit()
+    return {"yetkazish_yoqilgan": body.yoqilgan}
 
 
 @router.get("/stores")

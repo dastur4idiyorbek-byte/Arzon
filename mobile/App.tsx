@@ -57,6 +57,9 @@ function handleNotificationNav(data: any) {
   const nav = navigationRef as any;
   if (data.type === "order") nav.navigate("Main", { screen: "Buyurtmalar" });
   else if (data.type === "balance") nav.navigate("Main", { screen: "Profil" });
+  // Sotuvchiga: chek keldi / buyurtmalar kutyapti → do'kon buyurtmalari.
+  else if (data.type === "super_admin") nav.navigate("SuperAdminHome");
+  else if (data.type === "store_orders" && data.store_id) nav.navigate("AdminOrders", { storeId: Number(data.store_id) });
 }
 
 const stackScreenOptions = {

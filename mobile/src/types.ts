@@ -78,6 +78,11 @@ export type Order = {
   boshlanish_soati?: string | null;
   mijoz_rad_etdi?: boolean;
   chek_rasm_url?: string | null;
+  /** Punktdan olinadigan buyurtma: qayerdan olib ketiladi (punkt yoki do'kon manzili). */
+  olish_joyi?: {
+    nomi?: string | null; manzil?: string | null; ish_vaqti?: string | null;
+    lat?: number | null; lng?: number | null; google_maps_link?: string | null; rasm_url?: string | null; tel?: string | null;
+  } | null;
 };
 
 export type StoreLite = {

@@ -25,6 +25,7 @@ import { Toast } from "../ui/ProductGrid";
 import { toliqUrl } from "../types";
 import { pickImage, uploadImage } from "../upload";
 import { HOLAT, TUGAGAN } from "./OrdersScreen";
+import { useYetkazish } from "../sozlamalar";
 
 type Ikon = keyof typeof Ionicons.glyphMap;
 type OrderLite = { id: number; holat: string };
@@ -123,6 +124,7 @@ function XushKelibsiz({ obuna, onOch, onYop }: { obuna: Obuna | null; onOch: () 
 
 export default function ProfileScreen({ navigation }: any) {
   const { user, roles, refresh } = useAuth();
+  const yetkazish = useYetkazish();
   const [orders, setOrders] = useState<OrderLite[] | null>(null);
   const [rasmBusy, setRasmBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -287,7 +289,7 @@ export default function ProfileScreen({ navigation }: any) {
         )}
 
         {/* Rol panellari */}
-        {roles.includes("kuryer") && <IngichkaKarta icon="bicycle-outline" rang={colors.info} label="Kuryer paneli" onPress={o("KuryerHome")} />}
+        {roles.includes("kuryer") && yetkazish && <IngichkaKarta icon="bicycle-outline" rang={colors.info} label="Kuryer paneli" onPress={o("KuryerHome")} />}
         {roles.includes("super_admin") && <IngichkaKarta icon="shield-checkmark-outline" rang={colors.sale} label="Super-admin paneli" onPress={o("SuperAdminHome")} />}
 
       </ScrollView>

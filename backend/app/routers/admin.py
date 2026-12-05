@@ -1,6 +1,6 @@
 """ARZON 2.0 admin router (native users and Expo push)."""
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from ..models import Product, PromoCode, Store, PickupPoint, Order, User, Yetkaz
 from ..security import require_admin, check_store_access, get_admin_store_ids, is_super_admin
 from ..models import _as_aware, _now, qaynoq_faol, skidka_faol, sotuv_narxi, umumiy_foiz
 from ..services.aksiya import narx_ogohlantirishi, ogohlantirish_yuborish, sovga_xabarlari, xaridni_sanash
+from ..services.qr import kodni_ajrat, rasmdan_oqish
 from ..services.push import all_tokens, push_store_admins, push_user, send_push_many
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -337,9 +338,19 @@ def my_stores(admin_id: int = Depends(require_admin), db: Session = Depends(get_
     yangi_soni = dict(db.execute(select(Order.store_id, func.count(Order.id))
                                  .where(Order.store_id.in_(ids), Order.holat == "yangi")
                                  .group_by(Order.store_id)).all()) if ids else {}
+    # Sotuvchi harakatini kutayotgan cheklar ham «yangi» hisobiga kiradi — aks holda chek ko'rinmay qoladi.
+    chek_soni = dict(db.execute(select(Order.store_id, func.count(Order.id))
+                                .where(Order.store_id.in_(ids), Order.holat == "tolov_kutilmoqda",
+                                       Order.tolov_holati == "kutilmoqda", Order.chek_rasm_url.is_not(None))
+                                .group_by(Order.store_id)).all()) if ids else {}
+    punkt_soni = dict(db.execute(select(PickupPoint.store_id, func.count(PickupPoint.id))
+                                 .where(PickupPoint.store_id.in_(ids), PickupPoint.holat == "faol",
+                                        PickupPoint.rasm_url.is_not(None), PickupPoint.lokatsiya_lat.is_not(None))
+                                 .group_by(PickupPoint.store_id)).all()) if ids else {}
     return [{"id": s.id, "nomi": s.nomi, "turi": s.turi, "tarif_turi": s.tarif_turi, "holat": s.holat,
              "logo": s.logo, "logotip": s.logotip, "manzil": s.manzil, "ish_vaqti": s.ish_vaqti,
-             "mahsulot_soni": mahsulot_soni.get(s.id, 0), "yangi_buyurtmalar": yangi_soni.get(s.id, 0),
+             "mahsulot_soni": mahsulot_soni.get(s.id, 0), "yangi_buyurtmalar": yangi_soni.get(s.id, 0) + chek_soni.get(s.id, 0),
+             "chek_kutmoqda": chek_soni.get(s.id, 0), "punktlar_soni": punkt_soni.get(s.id, 0),
              "ochiq": s.ochiq, "yetkazish_rejimi": s.yetkazish_rejimi, "mahsulot_limiti": s.mahsulot_limiti,
              "tolov_usullari": s.tolov_usullari or [],
              "obuna_tugashi": (s.arenda_muddati_tugashi or s.obuna_muddati_tugashi).isoformat()
@@ -366,6 +377,28 @@ def store_orders(store_id: int, holat: str | None = None, admin_id: int = Depend
     return result
 
 
+@router.post("/orders/{order_id}/tayyor")
+def order_ready(order_id: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """Punktdan olinadigan buyurtma tayyor — xaridorga «keling, olib keting» xabari boradi."""
+    order = db.get(Order, order_id)
+    if order is None:
+        raise HTTPException(404, "Buyurtma topilmadi.")
+    store = check_store_access(admin_id, order.store_id, db)
+    if order.yetkazish_turi != "pickup":
+        raise HTTPException(400, "Bu buyurtma yetkazib beriladi — «tayyor» faqat punktdan olinadiganlar uchun.")
+    if order.holat != "tayyorlanmoqda":
+        raise HTTPException(400, "Avval buyurtmani qabul qiling.")
+    order.holat = "tayyor"
+    db.commit()
+    from .orders import olish_joyi
+    joy = olish_joyi(db, order, store) or {}
+    qayerda = " — ".join(x for x in (joy.get("nomi"), joy.get("manzil")) if x)
+    push_user(db, db.get(User, order.user_id), "✅ Buyurtmangiz tayyor!",
+              f"Olib ketishingiz mumkin{': ' + qayerda if qayerda else ''}. QR kodni ko'rsating.",
+              {"type": "order", "order_id": order.id})
+    return {"id": order.id, "holat": order.holat}
+
+
 @router.post("/orders/{order_id}/delivered")
 def handed_over(order_id: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
     """Seller hands the goods over: pickup orders and orders the store delivers itself."""
@@ -375,8 +408,9 @@ def handed_over(order_id: int, admin_id: int = Depends(require_admin), db: Sessi
     check_store_access(admin_id, order.store_id, db)
     if order.yetkazish_turi == "kuryer" and order.yetkazish_rejimi == "platforma":
         raise HTTPException(400, "Bu buyurtmani platforma kuryeri topshiradi.")
-    if order.holat not in ("tayyorlanmoqda", "yolda"):
-        raise HTTPException(400, "Buyurtma topshirishga tayyor emas.")
+    if order.holat not in ("tayyorlanmoqda", "tayyor", "yolda"):
+        raise HTTPException(400, "Buyurtma topshirilgan yoki hali qabul qilinmagan." if order.holat != "topshirildi"
+                            else "Bu buyurtma allaqachon topshirilgan.")
     order.holat = "topshirildi"
     db.commit()
     push_user(db, db.get(User, order.user_id), "Buyurtma topshirildi", "Xaridingiz uchun rahmat!", {"type": "order", "order_id": order.id})
@@ -468,18 +502,31 @@ def delete_zone(zone_id: int, admin_id: int = Depends(require_admin), db: Sessio
 
 
 class VerifyCodeBody(BaseModel):
-    kod: str = Field(min_length=1, max_length=12)
+    kod: str = Field(min_length=1, max_length=64)  # 6 belgili kod yoki QR matni «ARZON:XXXXXX»
+
+
+@router.post("/qr-oqish")
+async def read_qr(rasm: UploadFile = File(...), admin_id: int = Depends(require_admin)):
+    """Kamera moduli yo'q eski ilova: sotuvchi QR ni suratga oladi — server o'qib beradi."""
+    raw = await rasm.read()
+    if not raw or len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(400, "Rasm bo'sh yoki juda katta.")
+    matn = rasmdan_oqish(raw)
+    if not matn:
+        raise HTTPException(422, "Rasmda QR kod topilmadi. Yaqinroqdan, tiniq qilib suratga oling.")
+    return {"matn": matn, "kod": kodni_ajrat(matn)}
 
 
 @router.post("/stores/{store_id}/verify-code")
 def verify_pickup_code(store_id: int, payload: VerifyCodeBody, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
     """Seller checks the buyer's order code at the pickup point before handing the goods over."""
     check_store_access(admin_id, store_id, db)
-    order = db.scalar(select(Order).where(Order.store_id == store_id, Order.kod == payload.kod.strip().upper()))
+    kod = kodni_ajrat(payload.kod)
+    order = db.scalar(select(Order).where(Order.store_id == store_id, Order.kod == kod))
     if order is None or order.tolov_holati != "tasdiqlandi":
-        raise HTTPException(404, "Bunday kodli tasdiqlangan buyurtma topilmadi.")
+        raise HTTPException(404, "Bunday kodli to'langan buyurtma bu do'konda topilmadi.")
     buyer = db.get(User, order.user_id)
-    return {"id": order.id, "holat": order.holat, "yetkazish_turi": order.yetkazish_turi,
+    return {"id": order.id, "kod": order.kod, "holat": order.holat, "yetkazish_turi": order.yetkazish_turi,
             "mahsulotlar": order.mahsulotlar, "jami_narx": float(order.jami_narx),
             "qoldiq_summa": float(order.qoldiq_summa), "mijoz_ism": buyer.ism if buyer else None,
             "mijoz_tel": buyer.tel if buyer else None}
