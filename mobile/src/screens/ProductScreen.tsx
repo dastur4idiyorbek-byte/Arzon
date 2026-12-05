@@ -16,7 +16,7 @@ import { Ionicons } from "../ui/Ikonka";
 import { api, money } from "../api";
 import { colors, radius, spacing, font, shadow, tracking } from "../theme";
 import { Glass, ChegirmaTaymer } from "../ui/Glass";
-import { Product, StoreDetail, effPrice, rasmlar, nisbat, holatBelgisi, sotibBolmaydi } from "../types";
+import { Product, StoreDetail, effPrice, rasmlar, nisbat, holatBelgisi, sotibBolmaydi, variantNarxi, birlikYozuvi, birlikQoshimcha } from "../types";
 import { Badge } from "../ui/Form";
 import { useCart } from "../cart/CartContext";
 import { Yulduzlar, YULDUZ } from "../ui/Stars";
@@ -44,6 +44,11 @@ export default function ProductScreen({ route, navigation }: any) {
   const ranglar = parse(p.rang);
   const [olcham, setOlcham] = useState<string | null>(olchamlar.length === 1 ? olchamlar[0] : null);
   const [rang, setRang] = useState<string | null>(ranglar.length === 1 ? ranglar[0] : null);
+  const variantlar = p.variantlar || [];
+  const [variant, setVariant] = useState<string | null>(variantlar.length === 1 ? variantlar[0].nomi : null);
+  const qadam = Math.max(1, p.qadam || 1);
+  const birlikli = !!p.birlik && p.birlik !== "dona";
+  const [soni, setSoni] = useState(qadam);
   const [toast, setToast] = useState<string | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const [fikrY, setFikrY] = useState(0);
@@ -51,7 +56,9 @@ export default function ProductScreen({ route, navigation }: any) {
   const suratlar = rasmlar(p);
   const nisbatSoni = nisbat(p);
   const [joriy, setJoriy] = useState(0);
-  const sotuv = effPrice(p);
+  const tanlanganV = variantlar.find((v) => v.nomi === variant) || null;
+  const sotuv = tanlanganV ? variantNarxi(p, variant) : effPrice(p);
+  const aslNarx = tanlanganV ? tanlanganV.narx : p.narxi;
   const qaynoq = qaynoqFaol(p);
   const foiz = p.umumiy_foiz || p.skidka_foizi || 0;
   const chegirma = foiz > 0;
@@ -78,18 +85,22 @@ export default function ProductScreen({ route, navigation }: any) {
       Alert.alert("Rang", "Rangni tanlang.");
       return false;
     }
+    if (variantlar.length && !variant) {
+      Alert.alert(p.variant_turi || "Variant", `${p.variant_turi || "Variant"}ni tanlang.`);
+      return false;
+    }
     return true;
   }
 
   function addToCart() {
     if (!tanlovOk()) return;
-    add(p, olcham, rang);
+    add(p, olcham, rang, variant, soni);
     setToast("Savatga qo'shildi");
   }
 
   function buyNow() {
     if (!tanlovOk()) return;
-    add(p, olcham, rang);
+    add(p, olcham, rang, variant, soni);
     navigation.navigate("Savat");
   }
 
@@ -113,14 +124,16 @@ export default function ProductScreen({ route, navigation }: any) {
     </View>
   );
 
-  const tejash = chegirma ? Math.max(0, p.narxi - sotuv) : 0;
+  const tejash = chegirma ? Math.max(0, aslNarx - sotuv) : 0;
   const xususiyatlar: [string, string][] = ([
     ["Kategoriya", p.kategoriya || ""],
     ["Holati", !kafe && holat ? holat.text.replace(/^\S+\s/, "") : ""],
     ["O'lchamlar", olchamlar.join(", ")],
     ["Ranglar", ranglar.join(", ")],
     ["Porsiya", kafe ? p.porsiya || "" : ""],
-    ["Omborda", p.miqdor == null ? "" : p.miqdor > 0 ? `${p.miqdor} dona` : "Qolmagan"],
+    [p.variant_turi || "Variantlar", variantlar.map((v) => v.nomi).join(", ")],
+    ["O'lchov birligi", birlikli ? birlikYozuvi(p.birlik) : ""],
+    ["Omborda", p.miqdor == null ? "" : p.miqdor > 0 ? `${p.miqdor} ${birlikYozuvi(p.birlik)}` : "Qolmagan"],
     ["Sotuvchi", p.store_nomi || ""],
   ] as [string, string][]).filter(([, v]) => !!v);
 
@@ -229,8 +242,8 @@ export default function ProductScreen({ route, navigation }: any) {
 
           <View style={styles.priceRow}>
             <Text style={styles.priceB}>{money(sotuv)}</Text>
-            <Text style={styles.som}>som</Text>
-            {sotuv < p.narxi && <Text style={styles.old}>{money(p.narxi)} som</Text>}
+            <Text style={styles.som}>{variantlar.length && !tanlanganV ? "som dan" : "som"}{birlikQoshimcha(p)}</Text>
+            {sotuv < aslNarx && <Text style={styles.old}>{money(aslNarx)} som</Text>}
           </View>
 
           {/* Chegirma: foiz, tejash va tugashiga qancha qolgani — shoshilish hissi */}
@@ -245,6 +258,23 @@ export default function ProductScreen({ route, navigation }: any) {
             </View>
           )}
 
+          {variantlar.length > 0 && (
+            <>
+              <Text style={styles.label}>{p.variant_turi || "Variant"}</Text>
+              <View style={styles.chips}>
+                {variantlar.map((v) => {
+                  const faol = variant === v.nomi;
+                  return (
+                    <TouchableOpacity key={v.nomi} onPress={() => setVariant(v.nomi)} activeOpacity={0.8}
+                      style={[styles.chip, faol && styles.chipOn, { alignItems: "center" }]}>
+                      <Text style={[styles.chipText, faol && styles.chipTextOn]}>{v.nomi}</Text>
+                      <Text style={[styles.variantNarx, faol && styles.chipTextOn]}>{money(variantNarxi(p, v.nomi))} som</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </>
+          )}
           {olchamlar.length > 0 && (
             <>
               <Text style={styles.label}>O'lcham</Text>
@@ -255,6 +285,23 @@ export default function ProductScreen({ route, navigation }: any) {
             <>
               <Text style={styles.label}>Rang</Text>
               <Chips vals={ranglar} sel={rang} onSel={setRang} rangli />
+            </>
+          )}
+
+          {!blok && (birlikli || qadam > 1) && (
+            <>
+              <Text style={styles.label}>Miqdor{birlikli ? ` (${birlikYozuvi(p.birlik)})` : ""}</Text>
+              <View style={styles.miqdorQator}>
+                <TouchableOpacity style={styles.miqdorBtn} onPress={() => setSoni((x) => Math.max(qadam, x - qadam))}>
+                  <Text style={styles.miqdorBelgi}>−</Text>
+                </TouchableOpacity>
+                <Text style={styles.miqdorSon}>{soni} {birlikYozuvi(p.birlik)}</Text>
+                <TouchableOpacity style={styles.miqdorBtn} onPress={() => setSoni((x) => x + qadam)}>
+                  <Text style={styles.miqdorBelgi}>＋</Text>
+                </TouchableOpacity>
+                <Text style={styles.miqdorJami}>= {money(Math.round(sotuv * soni))} som</Text>
+              </View>
+              {qadam > 1 && <Text style={styles.tejashIzoh}>Kamida {qadam} {birlikYozuvi(p.birlik)}, {qadam} tadan qo'shiladi.</Text>}
             </>
           )}
 
@@ -310,7 +357,7 @@ export default function ProductScreen({ route, navigation }: any) {
               )}
             </TouchableOpacity>
             <TouchableOpacity style={styles.buy} onPress={buyNow} activeOpacity={0.85}>
-              <Text style={styles.buyText}>Sotib olish · {money(sotuv)} som</Text>
+              <Text style={styles.buyText}>Sotib olish · {money(Math.round(sotuv * soni))} som</Text>
             </TouchableOpacity>
           </>
         )}
@@ -342,6 +389,12 @@ function Toast({ text, onHide }: { text: string | null; onHide: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  variantNarx: { fontSize: 11, color: colors.textMuted, marginTop: 2, fontWeight: "700" },
+  miqdorQator: { flexDirection: "row", alignItems: "center", gap: 12 },
+  miqdorBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.secondaryBg, alignItems: "center", justifyContent: "center" },
+  miqdorBelgi: { fontSize: 20, fontWeight: "900", color: colors.text },
+  miqdorSon: { minWidth: 70, textAlign: "center", fontSize: font.h3, fontWeight: "900", color: colors.text },
+  miqdorJami: { flex: 1, textAlign: "right", fontWeight: "800", color: colors.brandDark },
   container: { flex: 1, backgroundColor: colors.bgSoft },
 
   imgWrap: {

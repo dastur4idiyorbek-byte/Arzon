@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from .. import ai
 from ..database import get_db
-from ..models import (sotuv_narxi, Order, Product, Store, PickupPoint, PromoCode, User, Media, YetkazishHudud,
+from ..models import (sotuv_narxi, variant_narxi, Order, Product, Store, PickupPoint, PromoCode, User, Media, YetkazishHudud,
                       PlatformaSozlama, _now, _as_aware)
 from ..security import get_current_user
 from ..services.push import push_store_admins
@@ -19,6 +19,9 @@ router = APIRouter(prefix="/api", tags=["orders"])
 class CartItem(BaseModel):
     product_id: int
     soni: int = Field(ge=1)
+    olcham: str | None = Field(default=None, max_length=40)
+    rang: str | None = Field(default=None, max_length=40)
+    variant: str | None = Field(default=None, max_length=40)
 
 
 class CheckoutRequest(BaseModel):
@@ -117,10 +120,24 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db), user: User
         total = _money(0)
         product_json = []
         for product, item in lines:
-            price = _money(sotuv_narxi(product))
+            if product.variantlar:
+                vnarx = variant_narxi(product, item.variant)
+                if vnarx is None:
+                    raise HTTPException(400, f"'{product.nomi}': {(product.variant_turi or 'variant').lower()}ni tanlang.")
+                price = _money(vnarx)
+            else:
+                price = _money(sotuv_narxi(product))
+            if product.qadam and product.qadam > 1 and item.soni < product.qadam:
+                raise HTTPException(400, f"'{product.nomi}' kamida {product.qadam} {product.birlik or 'dona'} sotiladi.")
             total += price * item.soni
-            product_json.append({"product_id": product.id, "nomi": product.nomi,
-                                 "narxi": float(price), "soni": item.soni})
+            qator = {"product_id": product.id, "nomi": product.nomi, "narxi": float(price), "soni": item.soni}
+            # Sotuvchi aniq nima tayyorlashini bilsin: tanlangan o'lcham, rang, variant va birlik.
+            for k in ("olcham", "rang", "variant"):
+                if getattr(item, k):
+                    qator[k] = getattr(item, k).strip()
+            if product.birlik:
+                qator["birlik"] = product.birlik
+            product_json.append(qator)
 
         if payload.promo_kod:
             promo = db.scalar(select(PromoCode).where(PromoCode.store_id == store_id,

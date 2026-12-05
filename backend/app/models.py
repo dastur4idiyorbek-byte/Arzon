@@ -142,6 +142,14 @@ class Product(Base):
     rasm_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     rasm_urls: Mapped[list | None] = mapped_column(JSON, nullable=True)
     rasm_nisbati: Mapped[str | None] = mapped_column(String(8), default="1:1", nullable=True)
+    # O'lchov birligi: narx va ombordagi miqdor shu birlikda (dona, kg, g, l, ml, m, sm, juft, quti, paket...).
+    birlik: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Xaridor har safar kamida/qadami shuncha birlik oladi (masalan 100 g, 10 ml). Bo'sh = 1.
+    qadam: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Har xil narxli variantlar: [{"nomi": "50 ml", "narx": 4000}] — «variant_turi» sarlavhasi bilan (Hajmi, Og'irligi...).
+    variant_turi: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    variantlar: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    korinish: Mapped[str | None] = mapped_column(String(16), nullable=True)  # ommaviy | mahfiy
     tavsif: Mapped[str | None] = mapped_column(Text, nullable=True)
     skidka_foizi: Mapped[int] = mapped_column(Integer, default=0)
     yakuniy_narx: Mapped[float | None] = mapped_column(Numeric(12, 2), nullable=True)
@@ -181,6 +189,20 @@ def sotuv_narxi(product: "Product", hozir: datetime | None = None) -> float:
     if qaynoq_faol(product, hozir):
         narx = round(narx * (100 - product.qaynoq_foizi) / 100, 2)
     return narx
+
+
+def variant_narxi(product: "Product", variant: str | None, hozir: datetime | None = None) -> float | None:
+    """Tanlangan variant narxi, mahsulotdagi chegirmalar (oddiy + qaynoq) shu variantga ham tushadi.
+    Variant topilmasa None."""
+    if not variant:
+        return None
+    v = next((x for x in (product.variantlar or []) if str(x.get("nomi", "")).strip() == variant.strip()), None)
+    if v is None:
+        return None
+    asl = float(v.get("narx") or 0)
+    narx = float(product.narxi)
+    koef = sotuv_narxi(product, hozir) / narx if narx > 0 else 1.0
+    return round(asl * koef, 2)
 
 
 def umumiy_foiz(product: "Product", hozir: datetime | None = None) -> int:

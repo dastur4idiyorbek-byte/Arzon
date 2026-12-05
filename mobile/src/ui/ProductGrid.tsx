@@ -7,7 +7,7 @@ import { money } from "../api";
 import { colors, radius, spacing, font, border } from "../theme";
 import { Press } from "./Press";
 import { ChegirmaTaymer } from "./Glass";
-import { Product, effPrice, rasmUrl, holatBelgisi, sotibBolmaydi } from "../types";
+import { Product, effPrice, rasmUrl, holatBelgisi, sotibBolmaydi, birlikQoshimcha } from "../types";
 import { Badge } from "./Form";
 import { ReytingQator } from "./Stars";
 import { QaynoqLenta, qaynoqFaol } from "./Qaynoq";
@@ -61,14 +61,14 @@ function Card({ p, kafe, kafeOchiq, onOpen, onAdd }: {
         )}
         <View style={s.priceRow}>
           <Text style={[s.price, qaynoq && { color: "#E11D2E" }]}>{money(sotuv)}</Text>
-          <Text style={s.som}>som</Text>
+          <Text style={s.som}>{(p.variantlar || []).length ? "som dan" : "som"}{birlikQoshimcha(p)}</Text>
         </View>
         {sotuv < p.narxi ? <Text style={s.old}>{money(p.narxi)} som</Text> : <View style={{ height: 15 }} />}
         {blok ? (
           <View style={s.blok}><Text style={s.blokText} numberOfLines={2}>{blok}</Text></View>
         ) : (
           <TouchableOpacity style={s.addBtn} activeOpacity={0.85}
-            onPress={() => (p.olcham || p.rang ? onOpen() : onAdd())}>
+            onPress={() => (p.olcham || p.rang || (p.variantlar || []).length ? onOpen() : onAdd())}>
             <Ionicons name="bag-add-outline" size={16} color="#fff" />
             <Text style={s.addText}>Savatga</Text>
           </TouchableOpacity>

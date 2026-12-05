@@ -13,7 +13,7 @@ import { Text } from "../ui/Matn";
 import { Ionicons } from "../ui/Ikonka";
 import { api, money, xatoMatni } from "../api";
 import { colors, radius, spacing, font, border } from "../theme";
-import { CartLine, Hudud, PickupPoint, StoreDetail, effPrice, rasmUrl, toliqUrl } from "../types";
+import { CartLine, Hudud, PickupPoint, StoreDetail, qatorNarxi, rasmUrl, toliqUrl, birlikYozuvi, birlikQoshimcha } from "../types";
 import { useCart } from "../cart/CartContext";
 import { useRequireAuth } from "../auth/AuthContext";
 import { Chips, Input, PrimaryButton } from "../ui/Form";
@@ -95,7 +95,7 @@ export default function CartScreen({ navigation }: any) {
   function hisob(id: number, items: CartLine[]) {
     const st = stores[id];
     const s = sz(id);
-    let tovar = items.reduce((a, l) => a + effPrice(l.product) * l.soni, 0);
+    let tovar = items.reduce((a, l) => a + qatorNarxi(l) * l.soni, 0);
     if (promoHolat?.ok && promoHolat.store_id === id) tovar *= 1 - promoHolat.chegirma_foizi / 100;
     const kafe = st?.turi === "kafe";
     if (kafe || s.tur === "pickup") return { tovar, kuryer: 0, oldindan: tovar, qoldiq: 0, yarim: false };
@@ -160,7 +160,8 @@ export default function CartScreen({ navigation }: any) {
       const { ok, status, data } = await api<any>("/api/checkout", {
         method: "POST",
         body: {
-          items: items.map((l) => ({ product_id: l.product.id, soni: l.soni })),
+          items: items.map((l) => ({ product_id: l.product.id, soni: l.soni,
+            olcham: l.olcham || undefined, rang: l.rang || undefined, variant: l.variant || undefined })),
           promo_kod: promoHolat?.ok && promoHolat.store_id === id ? promoHolat.kod : undefined,
           yetkazish_turi: s.tur,
           manzil: s.manzil.trim() || undefined,
@@ -226,12 +227,12 @@ export default function CartScreen({ navigation }: any) {
                     {img ? <Image source={{ uri: img }} style={s.limg} /> : <View style={[s.limg, { alignItems: "center", justifyContent: "center" }]}><Text>🛍️</Text></View>}
                     <View style={{ flex: 1 }}>
                       <Text style={s.lname} numberOfLines={2}>{l.product.nomi}</Text>
-                      {!!(l.olcham || l.rang) && <Text style={s.muted}>{[l.olcham, l.rang].filter(Boolean).join(" · ")}</Text>}
-                      <Text style={s.lprice}>{money(effPrice(l.product))} som</Text>
+                      {!!(l.variant || l.olcham || l.rang) && <Text style={s.muted}>{[l.variant, l.olcham, l.rang].filter(Boolean).join(" · ")}</Text>}
+                      <Text style={s.lprice}>{money(qatorNarxi(l))} som{birlikQoshimcha(l.product)}</Text>
                     </View>
                     <View style={s.qty}>
                       <TouchableOpacity onPress={() => changeQty(keyOf(l), -1)} style={s.qbtn}><Text style={s.qt}>−</Text></TouchableOpacity>
-                      <Text style={s.qn}>{l.soni}</Text>
+                      <Text style={s.qn}>{l.soni}{l.product.birlik && l.product.birlik !== "dona" ? ` ${birlikYozuvi(l.product.birlik)}` : ""}</Text>
                       <TouchableOpacity onPress={() => changeQty(keyOf(l), 1)} style={s.qbtn}><Text style={s.qt}>＋</Text></TouchableOpacity>
                     </View>
                   </View>

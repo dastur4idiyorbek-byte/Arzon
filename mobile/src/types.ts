@@ -41,6 +41,13 @@ export type Product = {
   stop_list?: boolean;
   /** Do'kon obunasi tugagan: sotish to'xtatilgan. */
   sotish_toxtatilgan?: boolean;
+  /** O'lchov birligi: narx va miqdor shu birlikda (dona, kg, g, l, ml, m, sm...). */
+  birlik?: string | null;
+  /** Kamida / qadami shuncha birlik (masalan 10 ml). */
+  qadam?: number | null;
+  /** Har xil narxli variantlar sarlavhasi (Hajmi, Og'irligi...) va ro'yxati. */
+  variant_turi?: string | null;
+  variantlar?: { nomi: string; narx: number; sotuv_narxi?: number | null }[];
 };
 
 export type CartLine = {
@@ -48,6 +55,8 @@ export type CartLine = {
   soni: number;
   olcham?: string | null;
   rang?: string | null;
+  /** Tanlangan narxli variant nomi (masalan «50 ml»). */
+  variant?: string | null;
   /** Chegirma qachon tugashi (ISO) — taymer shu bo'yicha ishlaydi. */
   skidka_muddati?: string | null;
   /** Rasm nisbati: '1:1' | '4:3' | '3:4' | '9:16' | '16:9'. */
@@ -172,6 +181,44 @@ export function sotibBolmaydi(p: Product, kafeOchiq = true): string | null {
 
 export function effPrice(p: Product): number {
   return p.sotuv_narxi != null ? p.sotuv_narxi : p.narxi;
+}
+
+/** O'lchov birliklari: kalit → qisqa yozuv. «dona» — standart. */
+export const BIRLIKLAR: { key: string; label: string; misol: string }[] = [
+  { key: "dona", label: "dona", misol: "Kiyim, telefon" },
+  { key: "kg", label: "kg", misol: "Meva, go'sht" },
+  { key: "g", label: "gramm", misol: "Ziravor, oltin" },
+  { key: "l", label: "litr", misol: "Sut, yog'" },
+  { key: "ml", label: "ml", misol: "Atir, quyma" },
+  { key: "m", label: "metr", misol: "Mato, kabel" },
+  { key: "sm", label: "sm", misol: "Lenta" },
+  { key: "m2", label: "m²", misol: "Kafel, gilam" },
+  { key: "juft", label: "juft", misol: "Poyabzal, paypoq" },
+  { key: "quti", label: "quti", misol: "Ulgurji" },
+  { key: "paket", label: "paket", misol: "Ulgurji" },
+];
+export function birlikYozuvi(b?: string | null): string {
+  if (!b || b === "dona") return "dona";
+  return BIRLIKLAR.find((x) => x.key === b)?.label || b;
+}
+/** Narx yonidagi «/ ml» kabi qo'shimcha (dona uchun — bo'sh). */
+export function birlikQoshimcha(p: Pick<Product, "birlik">): string {
+  return p.birlik && p.birlik !== "dona" ? ` / ${birlikYozuvi(p.birlik)}` : "";
+}
+/** Variant tanlangan bo'lsa uning narxi, aks holda mahsulot narxi (chegirmalar bilan). */
+export function variantNarxi(p: Product, variant?: string | null): number {
+  const v = variant ? (p.variantlar || []).find((x) => x.nomi === variant) : null;
+  if (!v) return effPrice(p);
+  return v.sotuv_narxi != null ? v.sotuv_narxi : v.narx;
+}
+export function qatorNarxi(l: Pick<CartLine, "product" | "variant">): number {
+  return variantNarxi(l.product, l.variant);
+}
+/** Buyurtma qatori: «Black Oud (50 ml, M, qora) × 30 ml». */
+export function qatorMatni(m: any): string {
+  const tanlov = [m.variant, m.olcham, m.rang].filter(Boolean).join(", ");
+  const birlik = m.birlik && m.birlik !== "dona" ? ` ${birlikYozuvi(m.birlik)}` : "";
+  return `${m.nomi}${tanlov ? ` (${tanlov})` : ""} × ${m.soni}${birlik}`;
 }
 
 /** Nisbiy manzilni (/media/...) to'liq URL'ga aylantiradi. */
