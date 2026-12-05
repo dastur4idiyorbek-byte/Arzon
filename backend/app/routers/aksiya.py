@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Aksiya, AksiyaKod, Store, User, _now
 from ..security import check_store_access, require_admin, require_super_admin
+from ..services.qr import kodni_ajrat
 from ..services.aksiya import faol_aksiya, kutilayotgan_soni, navbatlar, yangi_kod
 
 router = APIRouter(prefix="/api", tags=["aksiya"])
@@ -25,7 +26,7 @@ class EslatmaBody(BaseModel):
 
 
 class TekshirBody(BaseModel):
-    kod: str = Field(min_length=1, max_length=12)
+    kod: str = Field(min_length=1, max_length=64)
 
 
 def _kod_out(db: Session, k: AksiyaKod) -> dict:
@@ -117,7 +118,7 @@ def set_note(kod_id: int, body: EslatmaBody, admin_id: int = Depends(require_adm
 def check_gift_code(store_id: int, body: TekshirBody, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
     """Mijoz kodni ko'rsatdi — sotuvchi tekshiradi: haqiqiy, kimga chiqqan, allaqachon berilganmi."""
     check_store_access(admin_id, store_id, db)
-    k = db.scalar(select(AksiyaKod).where(AksiyaKod.store_id == store_id, AksiyaKod.kod == body.kod.strip().upper()))
+    k = db.scalar(select(AksiyaKod).where(AksiyaKod.store_id == store_id, AksiyaKod.kod == kodni_ajrat(body.kod)))
     if k is None:
         raise HTTPException(404, "Bunday aksiya kodi bu do'konda yo'q.")
     if k.holat in ("kutilmoqda", "bekor"):

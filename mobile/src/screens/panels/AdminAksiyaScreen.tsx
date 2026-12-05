@@ -14,7 +14,8 @@ import { Ionicons } from "../../ui/Ikonka";
 import * as Clipboard from "expo-clipboard";
 import { api, xatoMatni } from "../../api";
 import { colors, radius, font, border, spacing } from "../../theme";
-import { Screen, Card, Loader } from "./PanelUI";
+import { Screen, Card, Loader, Btn } from "./PanelUI";
+import { QrSkaner } from "../../ui/QrSkaner";
 import { Input, Chips, Label, PrimaryButton, Badge, sana } from "../../ui/Form";
 
 type Kod = { id: number; kod: string; holat: "kutilmoqda" | "chiqdi" | "berildi" | "bekor"; eslatma: string | null;
@@ -38,6 +39,7 @@ export default function AdminAksiyaScreen({ route }: any) {
   const [oraliqBoshqa, setOraliqBoshqa] = useState("");
   const [busy, setBusy] = useState(false);
   const [tekshirKod, setTekshirKod] = useState("");
+  const [skaner, setSkaner] = useState(false);
   const [topildi, setTopildi] = useState<Kod | null>(null);
   const [eslatmaKod, setEslatmaKod] = useState<Kod | null>(null);
   const [eslatma, setEslatma] = useState("");
@@ -71,8 +73,9 @@ export default function AdminAksiyaScreen({ route }: any) {
     Alert.alert("✅ Nusxalandi", izoh);
   }
 
-  async function tekshir() {
-    const k = tekshirKod.trim().toUpperCase();
+  async function tekshir(matn = tekshirKod) {
+    const k = matn.trim().toUpperCase().replace(/^ARZON(-SOVGA)?:/, "");
+    setTekshirKod(k);
     if (k.length !== 6) return Alert.alert("Kod", "6 belgili kodni kiriting.");
     const r = await api<Kod>(`/api/admin/stores/${storeId}/aksiya/tekshir`, { method: "POST", body: { kod: k } });
     if (!r.ok) return Alert.alert("Topilmadi", xatoMatni(r.status, r.data));
@@ -180,9 +183,11 @@ export default function AdminAksiyaScreen({ route }: any) {
 
       <Card>
         <Text style={s.h}>🔎 Mijoz kodini tekshirish</Text>
+        <Btn label="📷 QR ni skaner qilish" tone="store" onPress={() => setSkaner(true)} style={{ marginBottom: 10 }} />
         <Input value={tekshirKod} onChangeText={(t) => setTekshirKod(t.toUpperCase())} autoCapitalize="characters"
           placeholder="Masalan: K7P2XQ" maxLength={6} />
-        <PrimaryButton label="Tekshirish" onPress={tekshir} tone="store" />
+        <PrimaryButton label="Tekshirish" onPress={() => tekshir()} tone="store" />
+        <QrSkaner visible={skaner} onClose={() => setSkaner(false)} onKod={(m) => tekshir(m)} sarlavha="Sovg'a QR kodini ramkaga tuting" />
       </Card>
 
       <Card>

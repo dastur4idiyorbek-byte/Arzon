@@ -32,7 +32,7 @@ def _store(**kw):
         return store.id, product.id
 
 
-def test_courier_checkout_splits_50_percent_plus_delivery(client):
+def test_courier_checkout_splits_50_percent_plus_delivery(client, yetkazish):
     headers, _ = _register(client, "a@example.test")
     _, pid = _store()
     r = client.post("/api/checkout", headers=headers, json={
@@ -188,7 +188,7 @@ def test_seller_request_requires_telegram(client):
     assert r.status_code == 403 and "Telegram" in r.json()["detail"]
 
 
-def test_customer_cannot_cancel_or_reject_orders(client):
+def test_customer_cannot_cancel_or_reject_orders(client, yetkazish):
     headers, _ = _register(client, "h@example.test")
     _, pid = _store()
     oid = client.post("/api/checkout", headers=headers, json={

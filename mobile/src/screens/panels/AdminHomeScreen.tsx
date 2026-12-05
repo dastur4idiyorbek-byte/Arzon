@@ -21,6 +21,7 @@ import { PrimaryButton, sana } from "../../ui/Form";
 import { DokonLogotip, DokonRasmi } from "../../ui/StoreLogo";
 import { qolganKun } from "../ProfileScreen";
 import { AdminStore, obunaTugagan } from "./useStore";
+import { useYetkazish } from "../../sozlamalar";
 
 export default function AdminHomeScreen({ navigation }: any) {
   const [stores, setStores] = useState<AdminStore[]>([]);
@@ -28,6 +29,7 @@ export default function AdminHomeScreen({ navigation }: any) {
   const [loading, setLoading] = useState(true);
   const [menu, setMenu] = useState(false);
   const insets = useSafeAreaInsets();
+  const yetkazish = useYetkazish();
 
   const load = useCallback(async () => {
     const { ok, data } = await api<AdminStore[]>("/api/admin/stores");
@@ -100,16 +102,17 @@ export default function AdminHomeScreen({ navigation }: any) {
   const och = (key: string) => navigation.navigate(key, { storeId: store.id, store, storeNomi: store.nomi });
 
   const kundalik: PanelBolim[] = [
-    { key: "AdminOrders", label: "Buyurtmalar", izoh: yangi ? `${yangi} ta yangi buyurtma kutmoqda` : "Chek, AI xulosa, qabul qilish", icon: "receipt-outline", rang: colors.store, son: yangi },
+    { key: "AdminOrders", label: "Buyurtmalar", izoh: yangi ? `${yangi} ta buyurtma sizni kutmoqda${store.chek_kutmoqda ? ` (${store.chek_kutmoqda} ta chek)` : ""}` : "Chek, AI xulosa, qabul qilish", icon: "receipt-outline", rang: colors.store, son: yangi },
     { key: "AdminProducts", label: kafe ? "Taomlar" : "Tovarlar", izoh: "Qo'shish, tahrirlash, o'chirish", icon: "pricetags-outline", rang: colors.brand },
     { key: "AdminAksiya", label: "🎁 Aksiya", izoh: "Sovg'a kodlari: yopishtiring — xaridorlarga aralash chiqadi", icon: "gift-outline", rang: colors.sale },
-    { key: "AdminVerify", label: "Punktda kod tekshirish", izoh: "Mijoz kodini tasdiqlash", icon: "key-outline", rang: colors.info },
+    { key: "AdminVerify", label: "QR / kod tekshirish", izoh: "Mijoz QR kodini kamera bilan skaner qiling", icon: "qr-code-outline", rang: colors.info },
     { key: "AdminStats", label: "Statistika", izoh: "Buyurtmalar va tushum", icon: "stats-chart-outline", rang: colors.info },
   ];
   const sozlamalar: PanelBolim[] = [
     { key: "AdminProfile", label: kafe ? "Oshxona profili" : "Do'kon profili", izoh: kafe ? "Rasm, manzil, ochiq/yopiq, tayyorlanish vaqti" : "1:1 rasm, logotip, manzil, ish vaqti", icon: "storefront-outline", rang: colors.store },
     { key: "AdminPayments", label: "To'lov usullarim", izoh: "Karta, telefon, QR rasm", icon: "card-outline", rang: colors.gold },
-    { key: "AdminDelivery", label: "Yetkazish", izoh: "O'zim yetkazaman yoki ARZON kuryeri", icon: "bicycle-outline", rang: colors.info },
+    // Yetkazib berish platformada o'chiq bo'lsa bu sozlama yashirin — vaqti kelganda super-admin yoqadi.
+    ...(yetkazish ? [{ key: "AdminDelivery", label: "Yetkazish", izoh: "O'zim yetkazaman yoki ARZON kuryeri", icon: "bicycle-outline", rang: colors.info } as PanelBolim] : []),
     { key: "AdminPickups", label: "Olib ketish punktlari", izoh: "Rasm va GPS bilan", icon: "location-outline", rang: colors.brand },
     { key: "AdminPromo", label: "Promo kodlar", izoh: "Yaratish, ro'yxat, o'chirish", icon: "pricetag-outline", rang: colors.sale },
   ];
@@ -156,6 +159,28 @@ export default function AdminHomeScreen({ navigation }: any) {
           </TouchableOpacity>
         )}
       </View>
+
+      {/* Zanjir uzilmasin: xaridor buyurtma bera olishi uchun nima yetishmayapti */}
+      {!lock && !kafe && store.tarif_turi === "lite" && store.punktlar_soni === 0 && (
+        <TouchableOpacity style={s.zanjir} onPress={() => och("AdminPickups")} activeOpacity={0.8}>
+          <Ionicons name="location-outline" size={20} color={colors.sale} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.zanjirSarlavha}>Olib ketish punkti yo'q — xaridorlar buyurtma bera olmaydi</Text>
+            <Text style={s.zanjirIzoh}>Rasm va GPS bilan kamida bitta punkt qo'shing.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.sale} />
+        </TouchableOpacity>
+      )}
+      {!lock && (store.tolov_usullari || []).length === 0 && (
+        <TouchableOpacity style={s.zanjir} onPress={() => och("AdminPayments")} activeOpacity={0.8}>
+          <Ionicons name="card-outline" size={20} color={colors.sale} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.zanjirSarlavha}>To'lov usuli kiritilmagan</Text>
+            <Text style={s.zanjirIzoh}>Xaridor pulni qayerga o'tkazishni bilmaydi. Karta yoki telefon raqamini qo'shing.</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={16} color={colors.sale} />
+        </TouchableOpacity>
+      )}
 
       <Text style={s.guruh}>Kundalik ish</Text>
       <View style={{ gap: spacing.sm }}>{kundalik.map((b) => <BolimKarta key={b.key} b={b} onPress={() => och(b.key)} />)}</View>
@@ -209,6 +234,10 @@ function Raqam({ qiymat, izoh, qizil, yashil }: { qiymat: string; izoh: string; 
 }
 
 const s = StyleSheet.create({
+  zanjir: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: radius.md, marginTop: spacing.sm,
+    backgroundColor: colors.saleSoft, borderWidth: 1, borderColor: colors.sale },
+  zanjirSarlavha: { color: colors.text, fontWeight: "800", fontSize: font.small },
+  zanjirIzoh: { color: colors.textMuted, fontSize: font.small, marginTop: 2 },
   ichi: { padding: spacing.lg, paddingBottom: spacing.xxl },
   picker: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: spacing.md },
   pill: { paddingHorizontal: 14, height: 36, borderRadius: radius.pill, backgroundColor: colors.secondaryBg, justifyContent: "center" },

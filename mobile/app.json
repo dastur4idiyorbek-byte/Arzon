@@ -1,4 +1,3 @@
-
 {
   "expo": {
     "name": "ARZON",
@@ -46,6 +45,13 @@
         {
           "locationAlwaysAndWhenInUsePermission": "Yetkazib berish manzilini aniqlash uchun joylashuvingizga ruxsat kerak.",
           "locationWhenInUsePermission": "Yetkazib berish manzilini aniqlash uchun joylashuvingizga ruxsat kerak."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Mijozning QR kodini skaner qilish uchun kameraga ruxsat kerak.",
+          "recordAudioAndroid": false
         }
       ]
     ],

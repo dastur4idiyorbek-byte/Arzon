@@ -20,3 +20,13 @@ def clean_db():
 @pytest.fixture
 def client():
     return TestClient(app)
+
+
+@pytest.fixture
+def yetkazish():
+    """Yetkazib berish standart o'chiq — kuryer testlari uchun yoqib qo'yamiz."""
+    from backend.app.database import SessionLocal
+    from backend.app.models import PlatformaSozlama
+    with SessionLocal() as db:
+        db.add(PlatformaSozlama(faqat_platforma_kuryeri=False, yetkazish_yoqilgan=True))
+        db.commit()

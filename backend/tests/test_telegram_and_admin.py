@@ -151,7 +151,7 @@ def _order(client, headers, pid, **body):
     return client.post("/api/checkout", headers=headers, json=payload)
 
 
-def test_complaint_flow(client, monkeypatch):
+def test_complaint_flow(client, yetkazish, monkeypatch):
     monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
     boss, _ = _tg_user(777)
     buyer, _ = _tg_user(1)
@@ -169,7 +169,7 @@ def test_complaint_flow(client, monkeypatch):
     assert mine[0]["holat"] == "hal_qilindi" and mine[0]["admin_javobi"] == "Uzr so'raymiz"
 
 
-def test_platform_delivery_uses_zone_price_and_courier_filters(client, monkeypatch):
+def test_platform_delivery_uses_zone_price_and_courier_filters(client, yetkazish, monkeypatch):
     monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
     boss, _ = _tg_user(777)
     buyer, _ = _tg_user(1)
@@ -190,7 +190,7 @@ def test_platform_delivery_uses_zone_price_and_courier_filters(client, monkeypat
     assert client.post(f"/api/courier/orders/{o['id']}/take", headers=courier).status_code == 200
 
 
-def test_store_delivering_itself_is_not_offered_to_couriers(client):
+def test_store_delivering_itself_is_not_offered_to_couriers(client, yetkazish):
     buyer, _ = _tg_user(1)
     courier, _ = _tg_user(5, is_kuryer=True)
     _, pid = _store()
@@ -223,7 +223,7 @@ def test_seller_panel_orders_handover_and_payment_methods(client):
     assert client.post(f"/api/admin/orders/{o['id']}/delivered", headers=seller).json()["holat"] == "topshirildi"
 
 
-def test_seller_zones_crud_and_checkout_requires_zone(client):
+def test_seller_zones_crud_and_checkout_requires_zone(client, yetkazish):
     seller, seller_id = _tg_user(10)
     buyer, _ = _tg_user(1)
     sid, pid = _store(admin_ids=[seller_id], kuryer_narxi=20)
