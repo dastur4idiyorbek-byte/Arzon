@@ -409,7 +409,10 @@ def store_orders(store_id: int, holat: str | None = None, admin_id: int = Depend
             "chek_rasm_url": o.chek_rasm_url, "ai_ochigan_summa": float(o.ai_ochigan_summa) if o.ai_ochigan_summa is not None else None,
             "ai_xulosasi": o.ai_xulosasi, "mijoz_ism": buyer.ism if buyer else None, "mijoz_tel": buyer.tel if buyer else None,
             "yaratilgan_vaqt": o.yaratilgan_vaqt.isoformat() if o.yaratilgan_vaqt else None,
-            "promo_kod": o.promo_kod, "tarix": o.tarix or {},
+            "promo_kod": o.promo_kod, "promo_foiz": o.promo_foiz,
+            "yetkazish_narxi": float(o.yetkazish_narxi or 0), "qaytarilgan_summa": float(o.qaytarilgan_summa or 0),
+            "tarix": {**(o.tarix or {}), **({"tasdiqlandi": _as_aware(o.tasdiqlangan_vaqt).isoformat()}
+                      if o.tasdiqlangan_vaqt and o.tolov_holati == "tasdiqlandi" and "tasdiqlandi" not in (o.tarix or {}) else {})},
             **narx_tafsiloti(db, o)})  # rasm, variant, asl narx — sotuvchi ham aniq ko'rsin
     return result
 
@@ -560,6 +563,7 @@ async def read_qr(rasm: UploadFile = File(...), admin_id: int = Depends(require_
 def verify_pickup_code(store_id: int, payload: VerifyCodeBody, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
     """Seller checks the buyer's order code at the pickup point before handing the goods over."""
     check_store_access(admin_id, store_id, db)
+    from .orders import narx_tafsiloti
     kod = kodni_ajrat(payload.kod)
     order = db.scalar(select(Order).where(Order.store_id == store_id, Order.kod == kod))
     if order is None or order.tolov_holati != "tasdiqlandi":
@@ -568,4 +572,6 @@ def verify_pickup_code(store_id: int, payload: VerifyCodeBody, admin_id: int = D
     return {"id": order.id, "kod": order.kod, "holat": order.holat, "yetkazish_turi": order.yetkazish_turi,
             "mahsulotlar": order.mahsulotlar, "jami_narx": float(order.jami_narx),
             "qoldiq_summa": float(order.qoldiq_summa), "mijoz_ism": buyer.ism if buyer else None,
-            "mijoz_tel": buyer.tel if buyer else None}
+            "mijoz_tel": buyer.tel if buyer else None, "oldindan_summa": float(order.oldindan_summa),
+            "tolov_holati": order.tolov_holati, "promo_kod": order.promo_kod, "promo_foiz": order.promo_foiz,
+            "yetkazish_narxi": float(order.yetkazish_narxi or 0), **narx_tafsiloti(db, order)}
