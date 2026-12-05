@@ -10,7 +10,7 @@ export const USUL_TURLARI = [
   { key: "karta", label: "💳 Bank kartasi" },
   { key: "telefon", label: "📱 Telefon" },
   { key: "qr_kod", label: "🔳 QR kod" },
-  { key: "crypto", label: "🪙 Kripto" },
+  { key: "crypto", label: "🔗 Kripto" },
 ];
 
 const BOSH: TolovUsuli = { turi: "karta", nomi: "", qiymat: "", egasi: "", qr_rasm_url: null, faol: true };
