@@ -3,8 +3,8 @@
  * Katalogdagi magazin kartochkasi ham, magazin sahifasi ham shularni ishlatadi —
  * ikkala joyda ko'rinish bir xil bo'lsin.
  */
-import React from "react";
-import { View, Text, Image, StyleSheet, StyleProp, ViewStyle } from "react-native";
+import React, { useState } from "react";
+import { View, Text, Image, StyleSheet, StyleProp, ViewStyle, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { colors } from "../theme";
 import { toliqUrl } from "../types";
@@ -48,7 +48,36 @@ export function DokonRasmi({ uri, kafe = false, ikonka = 36, style }: {
   );
 }
 
+/**
+ * Do'kon rasmlari karuseli (kvadrat): surib keyingi rasmga o'tiladi, pastda nuqtalar.
+ * Sahifaga har kirilganda birinchi (asosiy) rasmdan boshlanadi.
+ */
+export function DokonKarusel({ rasmlar, kafe = false, size, style }: {
+  rasmlar: (string | null | undefined)[]; kafe?: boolean; size: number; style?: StyleProp<ViewStyle>;
+}) {
+  const urllar = rasmlar.map((u) => toliqUrl(u)).filter(Boolean) as string[];
+  const [joriy, setJoriy] = useState(0);
+  if (urllar.length <= 1) return <DokonRasmi uri={rasmlar[0]} kafe={kafe} ikonka={Math.round(size / 4)} style={[{ width: size, height: size }, style]} />;
+  return (
+    <View style={[s.rasm, { width: size, height: size }, style]}>
+      <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false} style={{ width: size, height: size }}
+        onMomentumScrollEnd={(e) => setJoriy(Math.round(e.nativeEvent.contentOffset.x / size))}>
+        {urllar.map((u, i) => <Image key={u + i} source={{ uri: u }} style={{ width: size, height: size }} resizeMode="cover" />)}
+      </ScrollView>
+      <View style={s.nuqtalar} pointerEvents="none">
+        {urllar.map((_, i) => <View key={i} style={[s.nuqta, i === joriy && s.nuqtaOn]} />)}
+      </View>
+      <View style={s.hisob} pointerEvents="none"><Text style={s.hisobText}>{joriy + 1}/{urllar.length}</Text></View>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  nuqtalar: { position: "absolute", bottom: 10, left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: 5 },
+  nuqta: { width: 6, height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.6)" },
+  nuqtaOn: { width: 16, backgroundColor: "#fff" },
+  hisob: { position: "absolute", top: 8, left: 8, backgroundColor: "rgba(0,0,0,0.45)", borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
+  hisobText: { color: "#fff", fontSize: 10.5, fontWeight: "800" },
   halqa: {
     backgroundColor: colors.bg,
     shadowColor: "#0F1115", shadowOpacity: 0.12, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 3,

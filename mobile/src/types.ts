@@ -91,6 +91,8 @@ export type StoreLite = {
 };
 
 export type StoreDetail = StoreLite & {
+  /** Do'kon rasmlari (6 tagacha), birinchisi asosiy (= logo). */
+  rasmlar?: string[];
   boshqaruvchi_ismi?: string | null;
   tel?: string | null;
   ish_vaqti?: string | null;

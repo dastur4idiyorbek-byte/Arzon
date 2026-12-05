@@ -1,12 +1,61 @@
 /** Do'kon profili. Backend: GET /api/stores/{id} (+ /api/stores koordinata), PATCH /api/admin/stores/{id}. */
 import React, { useEffect, useState } from "react";
-import { Alert, Switch, Text, TouchableOpacity, View, StyleSheet } from "react-native";
+import { Alert, Switch, Text, TouchableOpacity, View, StyleSheet, Image, ActivityIndicator } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { api, xatoMatni } from "../../api";
 import { colors, font } from "../../theme";
-import { StoreDetail, StoreLite } from "../../types";
+import { StoreDetail, StoreLite, toliqUrl } from "../../types";
+import { pickImage, uploadImage } from "../../upload";
 import { Screen, Card, Loader } from "./PanelUI";
 import { Input, ImageField, PrimaryButton } from "../../ui/Form";
 import { joriyJoy } from "../../location";
+
+const MAX_RASM = 6;
+
+/**
+ * Do'kon rasmlari (6 tagacha). Birinchisi — asosiy: katalog kartochkasida va sahifaga kirganda birinchi
+ * shu chiqadi; qolganlari magazin sahifasida surib ko'riladi. Rasm bosilsa — «Asosiy qilish» / «O'chirish».
+ */
+function RasmlarTahrir({ rasmlar, onChange }: { rasmlar: string[]; onChange: (r: string[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  async function qosh() {
+    const a = await pickImage(false, true);
+    if (!a) return;
+    setBusy(true);
+    const url = await uploadImage(a);
+    setBusy(false);
+    if (!url) return Alert.alert("Yuklanmadi", "Rasmni yuklab bo'lmadi. Qayta urinib ko'ring.");
+    onChange([...rasmlar, url].slice(0, MAX_RASM));
+  }
+  function bos(i: number) {
+    const tugmalar: any[] = [];
+    if (i > 0) tugmalar.push({ text: "⭐ Asosiy qilish", onPress: () => onChange([rasmlar[i], ...rasmlar.filter((_, j) => j !== i)]) });
+    tugmalar.push({ text: "O'chirish", style: "destructive", onPress: () => onChange(rasmlar.filter((_, j) => j !== i)) });
+    tugmalar.push({ text: "Bekor", style: "cancel" });
+    Alert.alert(i === 0 ? "Asosiy rasm" : `${i + 1}-rasm`, undefined, tugmalar);
+  }
+  return (
+    <View>
+      <Text style={s.label}>Do'kon rasmlari ({rasmlar.length}/{MAX_RASM})</Text>
+      <View style={s.tor}>
+        {rasmlar.map((u, i) => (
+          <TouchableOpacity key={u + i} style={s.katak} onPress={() => bos(i)} activeOpacity={0.8}>
+            <Image source={{ uri: toliqUrl(u) || undefined }} style={s.katakRasm} resizeMode="cover" />
+            {i === 0
+              ? <View style={s.asosiy}><Text style={s.asosiyText}>Asosiy</Text></View>
+              : <View style={s.raqam}><Text style={s.raqamText}>{i + 1}</Text></View>}
+          </TouchableOpacity>
+        ))}
+        {rasmlar.length < MAX_RASM && (
+          <TouchableOpacity style={[s.katak, s.qoshKatak]} onPress={qosh} disabled={busy} activeOpacity={0.7}>
+            {busy ? <ActivityIndicator color={colors.brand} />
+              : <><Ionicons name="add" size={26} color={colors.brand} /><Text style={s.qoshText}>Rasm</Text></>}
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
+  );
+}
 
 export default function AdminProfileScreen({ route, navigation }: any) {
   const storeId: number = route.params.storeId;
@@ -26,12 +75,14 @@ export default function AdminProfileScreen({ route, navigation }: any) {
   if (!d) return <Loader />;
   const kafe = d.turi === "kafe";
   const set = (p: Partial<StoreDetail>) => setD((x) => (x ? { ...x, ...p } : x));
+  // Eski do'konda faqat `logo` bo'lishi mumkin — u birinchi rasm sifatida ko'rinadi.
+  const rasmlar = () => (d?.rasmlar?.length ? d.rasmlar : d?.logo ? [d.logo] : []);
 
   async function saqla() {
     if (!d) return;
     setBusy(true);
     const body: any = {
-      nomi: d.nomi, boshqaruvchi_ismi: d.boshqaruvchi_ismi, logo: d.logo, logotip: d.logotip ?? null, manzil: d.manzil, tel: d.tel, ish_vaqti: d.ish_vaqti,
+      nomi: d.nomi, boshqaruvchi_ismi: d.boshqaruvchi_ismi, rasmlar: rasmlar(), logo: rasmlar()[0] ?? null, logotip: d.logotip ?? null, manzil: d.manzil, tel: d.tel, ish_vaqti: d.ish_vaqti,
       lokatsiya_lat: gps.lat, lokatsiya_lng: gps.lng,
     };
     if (kafe) { body.ochiq = d.ochiq !== false; body.tayyorlanish_vaqti = d.tayyorlanish_vaqti ?? null; }
@@ -51,11 +102,9 @@ export default function AdminProfileScreen({ route, navigation }: any) {
   return (
     <Screen style={{ backgroundColor: colors.bgSoft }}>
       <Card>
-        <View style={s.rasmlar}>
-          <ImageField label="Do'kon rasmi (1:1)" value={d.logo} onChange={(u) => set({ logo: u })} kvadrat size={130} />
-          <ImageField label="Logotip (dumaloq)" value={d.logotip} onChange={(u) => set({ logotip: u })} dumaloq size={96} />
-        </View>
-        <Text style={s.izoh}>Rasm va logotip katalogda va magazin sahifangizda ko'rinadi.</Text>
+        <RasmlarTahrir rasmlar={rasmlar()} onChange={(r) => set({ rasmlar: r, logo: r[0] ?? null })} />
+        <Text style={s.izoh}>Asosiy rasm katalogda ko'rinadi. Magazin sahifangizda xaridor qolgan rasmlarni surib ko'radi. Rasmni bossangiz — asosiy qilish yoki o'chirish.</Text>
+        <ImageField label="Logotip (dumaloq)" value={d.logotip} onChange={(u) => set({ logotip: u })} dumaloq size={96} />
         <Input label="Nomi" value={d.nomi} onChangeText={(t) => set({ nomi: t })} />
         <Input label="Boshqaruvchi ismi" value={d.boshqaruvchi_ismi || ""} onChangeText={(t) => set({ boshqaruvchi_ismi: t })} />
         <Input label="Manzil" value={d.manzil || ""} onChangeText={(t) => set({ manzil: t })} />
@@ -86,5 +135,14 @@ const s = StyleSheet.create({
   switchRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
   label: { fontSize: font.body, fontWeight: "800", color: colors.text },
   rasmlar: { flexDirection: "row", alignItems: "flex-start", gap: 20 },
-  izoh: { fontSize: font.small, color: colors.textMuted, marginTop: -4, marginBottom: 12 },
+  izoh: { fontSize: font.small, color: colors.textMuted, marginTop: 8, marginBottom: 14, lineHeight: 18 },
+  tor: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 8 },
+  katak: { width: "30.5%", aspectRatio: 1, borderRadius: 14, overflow: "hidden", backgroundColor: colors.secondaryBg },
+  katakRasm: { width: "100%", height: "100%" },
+  asosiy: { position: "absolute", left: 6, bottom: 6, backgroundColor: colors.brand, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
+  asosiyText: { color: "#fff", fontSize: 10, fontWeight: "900" },
+  raqam: { position: "absolute", left: 6, bottom: 6, backgroundColor: "rgba(0,0,0,0.5)", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
+  raqamText: { color: "#fff", fontSize: 10, fontWeight: "800" },
+  qoshKatak: { alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.brand + "66", backgroundColor: colors.brandSoft },
+  qoshText: { color: colors.brand, fontWeight: "800", fontSize: font.small },
 });

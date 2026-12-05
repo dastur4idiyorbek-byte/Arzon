@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import (ObunaTarif, PickupPoint, PlatformaTolovUsuli, Product, PromoCode, Store, User, YetkazishHudud,
-                      _as_aware, _now, skidka_faol, sotuv_narxi)
+                      _as_aware, _now, dokon_rasmlari, skidka_faol, sotuv_narxi)
 from ..services.catalog import reytinglar, sotilganlar, tavsiya_bali
 from ..security import get_current_user
 
@@ -72,7 +72,8 @@ def store_detail(store_id: int, db: Session = Depends(get_db)):
     if store is None:
         raise HTTPException(404, "Do'kon topilmadi.")
     return {"id": store.id, "nomi": store.nomi, "turi": store.turi, "tarif_turi": store.tarif_turi,
-            "logo": store.logo, "logotip": store.logotip, "boshqaruvchi_ismi": store.boshqaruvchi_ismi, "manzil": store.manzil,
+            "logo": store.logo, "rasmlar": dokon_rasmlari(store),
+            "logotip": store.logotip, "boshqaruvchi_ismi": store.boshqaruvchi_ismi, "manzil": store.manzil,
             "tel": store.tel, "ish_vaqti": store.ish_vaqti, "ochiq": store.ochiq,
             "tayyorlanish_vaqti": store.tayyorlanish_vaqti, "yetkazish_rejimi": store.yetkazish_rejimi,
             "kuryer_narxi": float(store.kuryer_narxi or 0),

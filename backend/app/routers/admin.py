@@ -30,10 +30,14 @@ class ProductBody(BaseModel):
     skidka_muddati: datetime | None = None
 
 
+DOKON_RASM_MAX = 6
+
+
 class StoreProfile(BaseModel):
     nomi: str | None = None
     boshqaruvchi_ismi: str | None = None
     logo: str | None = None
+    rasmlar: list[str] | None = Field(default=None, max_length=DOKON_RASM_MAX)
     logotip: str | None = None
     manzil: str | None = None
     tel: str | None = None
@@ -68,7 +72,15 @@ def update_store(store_id: int, payload: StoreProfile, admin_id: int = Depends(r
     store = check_store_access(admin_id, store_id, db)
     if payload.yetkazish_rejimi is not None and payload.yetkazish_rejimi not in ("ozi", "platforma"):
         raise HTTPException(400, "yetkazish_rejimi 'ozi' yoki 'platforma' bo'lishi kerak.")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    if "rasmlar" in data:
+        # Birinchi rasm — asosiy: katalog kartochkalari `logo` ni ko'rsatadi, shuning uchun sinxron.
+        data["rasmlar"] = [r.strip() for r in (data["rasmlar"] or []) if r and r.strip()][:DOKON_RASM_MAX]
+        data["logo"] = data["rasmlar"][0] if data["rasmlar"] else None
+    elif "logo" in data:
+        rest = [r for r in (store.rasmlar or [])[1:] if r]
+        data["rasmlar"] = ([data["logo"]] + rest) if data["logo"] else rest
+    for field, value in data.items():
         setattr(store, field, value)
     db.commit()
     db.refresh(store)

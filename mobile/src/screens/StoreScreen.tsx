@@ -16,7 +16,7 @@ import { SkeletonCatalog } from "../ui/Skeleton";
 import { Product, StoreDetail, StoreLite } from "../types";
 import { useCart } from "../cart/CartContext";
 import { ProductGrid, Toast } from "../ui/ProductGrid";
-import { DokonLogotip, DokonRasmi } from "../ui/StoreLogo";
+import { DokonLogotip, DokonKarusel } from "../ui/StoreLogo";
 import { googleMapsUrl, openUrl, callPhone } from "../maps";
 
 const HAMMASI = "__hammasi__";
@@ -24,15 +24,18 @@ const HAMMASI = "__hammasi__";
 type Ikon = React.ComponentProps<typeof Ionicons>["name"];
 
 /** O'ng ustundagi bitta ma'lumot qatori: kichik ikonka + matn (bosiladigan bo'lishi mumkin). */
-function Qator({ icon, children, onPress, link }: {
-  icon: Ikon; children: React.ReactNode; onPress?: () => void; link?: string;
+function Qator({ icon, children, onPress, link, k = 1 }: {
+  icon: Ikon; children: React.ReactNode; onPress?: () => void; link?: string; /** ekran o'lchami koeffitsienti */ k?: number;
 }) {
+  const ikon = Math.round(22 * k);
   const ichi = (
-    <View style={s.qator}>
-      <View style={s.qatorIkon}><Ionicons name={icon} size={13} color={colors.textMuted} /></View>
+    <View style={[s.qator, { gap: 8 * k }]}>
+      <View style={[s.qatorIkon, { width: ikon, height: ikon, borderRadius: ikon / 3 }]}>
+        <Ionicons name={icon} size={Math.round(13 * k)} color={colors.textMuted} />
+      </View>
       <View style={{ flex: 1 }}>
-        <Text style={s.qatorText}>{children}</Text>
-        {!!link && <Text style={s.link}>{link}</Text>}
+        <Text style={[s.qatorText, { fontSize: (font.small + 1) * k, lineHeight: 18 * k }]}>{children}</Text>
+        {!!link && <Text style={[s.link, { fontSize: font.tiny * k }]}>{link}</Text>}
       </View>
     </View>
   );
@@ -110,9 +113,11 @@ export default function StoreScreen({ route, navigation }: any) {
   );
 
   const xarita = googleMapsUrl(store.lokatsiya_lat, store.lokatsiya_lng, store.manzil);
-  // Rasm o'lchami ekran eniga moslashadi: kichik telefonda ham o'ng ustunga joy qolsin.
-  const rasm = Math.round(Math.min(150, Math.max(112, width * 0.35)));
-  const logo = Math.round(rasm * 0.38);
+  // Hammasi ekran eniga moslashadi: telefonda ixcham, planshetda rasm ham, matn ham kattaroq.
+  // k — matn/ikonka koeffitsienti (telefon ≈ 1, planshet ≈ 1.3–1.5).
+  const k = Math.min(1.5, Math.max(1, width / 420));
+  const rasm = Math.round(Math.min(400, Math.max(120, width * 0.38)));
+  const logo = Math.round(rasm * 0.3);
 
   const header = (
     <View>
@@ -120,11 +125,11 @@ export default function StoreScreen({ route, navigation }: any) {
         <View style={s.yuqori}>
           <View style={{ width: rasm }}>
             <View style={{ width: rasm, height: rasm }}>
-              <DokonRasmi uri={store.logo} kafe={kafe} ikonka={40} style={[s.rasm, { width: rasm, height: rasm }]} />
+              <DokonKarusel rasmlar={store.rasmlar?.length ? store.rasmlar : [store.logo]} kafe={kafe} size={rasm} style={s.rasm} />
               <DokonLogotip uri={store.logotip} nomi={store.nomi} size={logo} halqa={3}
                 style={[s.logo, { right: -logo / 4, bottom: -logo / 4 }]} />
             </View>
-            <Text style={[s.nom, { marginTop: logo / 4 + spacing.sm }]} numberOfLines={3}>{store.nomi}</Text>
+            <Text style={[s.nom, { marginTop: logo / 4 + spacing.sm, fontSize: 22 * k, lineHeight: 26 * k }]} numberOfLines={3}>{store.nomi}</Text>
             {(kafe || store.sotish_toxtatilgan) && (
               <View style={s.yorliqlar}>
                 {kafe && <Yorliq text={store.ochiq === false ? "Yopiq" : "Ochiq"} tone={store.ochiq === false ? "bad" : "ok"} icon="ellipse" />}
@@ -132,16 +137,16 @@ export default function StoreScreen({ route, navigation }: any) {
               </View>
             )}
           </View>
-          <View style={s.malumot}>
-            {!!store.boshqaruvchi_ismi && <Qator icon="person-outline">{store.boshqaruvchi_ismi}</Qator>}
-            {!!store.ish_vaqti && <Qator icon="time-outline">{store.ish_vaqti}</Qator>}
-            {kafe && !!store.tayyorlanish_vaqti && <Qator icon="hourglass-outline">~{store.tayyorlanish_vaqti} daqiqada tayyor</Qator>}
+          <View style={[s.malumot, { gap: 9 * k }]}>
+            {!!store.boshqaruvchi_ismi && <Qator k={k} icon="person-outline">{store.boshqaruvchi_ismi}</Qator>}
+            {!!store.ish_vaqti && <Qator k={k} icon="time-outline">{store.ish_vaqti}</Qator>}
+            {kafe && !!store.tayyorlanish_vaqti && <Qator k={k} icon="hourglass-outline">~{store.tayyorlanish_vaqti} daqiqada tayyor</Qator>}
             {!!store.manzil && (
-              <Qator icon="location-outline" onPress={xarita ? () => openUrl(xarita) : undefined}
+              <Qator k={k} icon="location-outline" onPress={xarita ? () => openUrl(xarita) : undefined}
                 link={xarita ? "Xaritada ochish" : undefined}>{store.manzil}</Qator>
             )}
             {!!store.tel && (
-              <Qator icon="call-outline" onPress={() => callPhone(store.tel)} link="Qo'ng'iroq qilish">{store.tel}</Qator>
+              <Qator k={k} icon="call-outline" onPress={() => callPhone(store.tel)} link="Qo'ng'iroq qilish">{store.tel}</Qator>
             )}
           </View>
         </View>

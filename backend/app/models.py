@@ -97,6 +97,8 @@ class Store(Base):
     tarif_turi: Mapped[str] = mapped_column(String(10), default="lite")
     # `logo` — tarixiy nom: aslida do'konning 1:1 RASMI (ariza va profil shunday to'ldiradi).
     logo: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    # Do'kon rasmlari (6 tagacha) — birinchisi asosiy va doim `logo` bilan bir xil.
+    rasmlar: Mapped[list | None] = mapped_column(JSON, nullable=True)
     # Dumaloq LOGOTIP — magazin sahifasida rasm burchagida chiqadi.
     logotip: Mapped[str | None] = mapped_column(String(512), nullable=True)
     boshqaruvchi_ismi: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -145,6 +147,12 @@ class Product(Base):
     miqdor: Mapped[int | None] = mapped_column(Integer, nullable=True)
     yaratilgan_vaqt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=_now, nullable=True)
     store: Mapped["Store"] = relationship(back_populates="products")
+
+
+def dokon_rasmlari(store: "Store") -> list[str]:
+    """Do'kon rasmlari; eski do'konlarda faqat `logo` bo'lsa — o'sha bitta rasm."""
+    rasmlar = [r for r in (store.rasmlar or []) if r]
+    return rasmlar or ([store.logo] if store.logo else [])
 
 
 def skidka_faol(product: "Product", hozir: datetime | None = None) -> bool:

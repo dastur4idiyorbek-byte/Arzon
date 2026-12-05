@@ -293,3 +293,16 @@ def test_pro_tariff_can_open_cafe_but_lite_cannot(client, monkeypatch):
     assert [c["nomi"] for c in cafes] == ["Lavash House"]
     me = client.get("/api/auth/me", headers=seller).json()["user"]
     assert me["obunalar"][0]["turi"] == "kafe" and me["obunalar"][0]["tarif_turi"] == "pro"
+
+
+def test_store_photos_up_to_six_first_is_main(client):
+    seller, uid = _tg_user(405)
+    sid, _ = _store(admin_ids=[uid], logo="/m/eski")
+    assert client.get(f"/api/stores/{sid}").json()["rasmlar"] == ["/m/eski"]  # eski do'kon: bitta rasm
+    r = client.patch(f"/api/admin/stores/{sid}", headers=seller, json={"rasmlar": ["/m/1", " ", "/m/2", "/m/3"]})
+    assert r.status_code == 200
+    d = client.get(f"/api/stores/{sid}").json()
+    assert d["rasmlar"] == ["/m/1", "/m/2", "/m/3"] and d["logo"] == "/m/1"
+    assert client.patch(f"/api/admin/stores/{sid}", headers=seller, json={"rasmlar": [f"/m/{i}" for i in range(7)]}).status_code == 422
+    client.patch(f"/api/admin/stores/{sid}", headers=seller, json={"logo": "/m/yangi"})  # eski ilova faqat logo yuborsa
+    assert client.get(f"/api/stores/{sid}").json()["rasmlar"] == ["/m/yangi", "/m/2", "/m/3"]
