@@ -29,10 +29,15 @@ const MALUMOT: Record<string, Malumot> = {
     qadamlar: "4 qadam: ism, pasport, selfi, to'lov",
   },
   pro: {
-    nom: "Pro", shior: "O'z magaziningiz — katalog tepasida", ikon: "sparkles", rang: colors.brand, fon: colors.brandSoft,
+    nom: "Pro", shior: "O'z magaziningiz yoki oshxonangiz", ikon: "sparkles", rang: colors.brand, fon: colors.brandSoft,
     sarlavha: "Lite'dagi hamma narsa, qo'shimcha",
-    imkoniyat: ["Katalog tepasida magazin kartochkangiz", "Alohida magazin sahifasi: rasm, logotip, manzil, ish vaqti", "Xaridor magazinga kirib tovar tanlaydi"],
-    qadamlar: "6 qadam: shaxs, pasport, selfi, magazin, rasmlar, to'lov",
+    imkoniyat: [
+      "Magazin YOKI oshxona (kafe) ochish — o'zingiz tanlaysiz",
+      "Magazin: katalog tepasida kartochka va alohida sahifa",
+      "Oshxona: «Taomlar» bo'limida menyu, Ochiq/Yopiq, tayyorlanish vaqti",
+      "Rasm, logotip, manzil, ish vaqti, telefon",
+    ],
+    qadamlar: "7 qadam: shaxs, pasport, selfi, magazin yoki oshxona, ma'lumotlar, rasmlar, to'lov",
   },
   kafe: {
     nom: "Kafe", shior: "Oshxona va kafelar uchun", ikon: "restaurant", rang: colors.info, fon: colors.info + "14",
@@ -50,7 +55,7 @@ const SOLISHTIR: [string, (t: Tarif) => string | boolean][] = [
   ["Umumiy katalogda", () => true],
   ["Alohida sahifa", (t) => t.turi !== "lite"],
   ["Katalog tepasida", (t) => t.turi === "pro"],
-  ["«Taomlar» bo'limida", (t) => t.turi === "kafe"],
+  ["Oshxona ochish", (t) => t.turi !== "lite"],
 ];
 
 export default function TarifTanlash({ tariflar, joriy, kutilmoqda, onTanla, pastki }: {

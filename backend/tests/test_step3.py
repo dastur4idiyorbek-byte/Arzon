@@ -277,3 +277,19 @@ def test_seller_cannot_review_own_product(client):
     seller, uid = _tg_user(403)
     sid, pid = _store(admin_ids=[uid])
     assert client.post(f"/api/products/{pid}/sharhlar", headers=seller, json={"baho": 5}).status_code == 403
+
+
+def test_pro_tariff_can_open_cafe_but_lite_cannot(client, monkeypatch):
+    monkeypatch.setattr(settings, "super_admin_telegram_ids", "777")
+    boss, _ = _tg_user(777, "Boss")
+    seller, _ = _tg_user(404)
+    full = dict(tarif_turi="pro", dokon_turi="kafe", boshqaruvchi_ismi="Vali", manzil="Toshkent", ish_vaqti="9-21",
+                tel="+998900000000", dokon_nomi="Lavash House")
+    assert _seller_request(client, seller, tarif_turi="lite", dokon_turi="kafe").status_code == 400
+    r = _seller_request(client, seller, **full)
+    assert r.status_code == 200
+    client.post(f"/api/super-admin/seller-requests/{r.json()['id']}/decision", headers=boss, json={"holat": "tasdiqlandi"})
+    cafes = [s for s in client.get("/api/stores").json() if s["turi"] == "kafe"]
+    assert [c["nomi"] for c in cafes] == ["Lavash House"]
+    me = client.get("/api/auth/me", headers=seller).json()["user"]
+    assert me["obunalar"][0]["turi"] == "kafe" and me["obunalar"][0]["tarif_turi"] == "pro"
