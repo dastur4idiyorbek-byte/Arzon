@@ -5,6 +5,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import * as SecureStore from "expo-secure-store";
 import { api, setAuthToken } from "../api";
+import { serverTayyor } from "../server";
 import { registerPush, unregisterPush } from "../push";
 
 const TOKEN_KEY = "arzon_token";
@@ -73,14 +74,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   async function loadFromToken(token: string) {
     setAuthToken(token);
-    const { ok, data } = await api<{ user: AuthUser; roles: string[] }>("/api/auth/me");
-    if (ok && data) {
-      setUser(data.user);
-      setRoles(data.roles);
+    await serverTayyor; // uxlagan server uyg'onguncha kutamiz
+    let r = await api<{ user: AuthUser; roles: string[] }>("/api/auth/me");
+    if (r.status === 0 || r.status >= 500) r = await api<{ user: AuthUser; roles: string[] }>("/api/auth/me");
+    if (r.ok && r.data) {
+      setUser(r.data.user);
+      setRoles(r.data.roles);
       registerPush(); // push tokenини backendга yozamiz (Phase 5)
-    } else {
-      await signOut();
+    } else if (r.status === 401 || r.status === 403 || r.status === 404) {
+      await signOut(); // token haqiqatan yaroqsiz
     }
+    // Aks holda (internet/server javob bermadi) tokenni o'chirmaymiz — keyingi safar o'zi kiradi.
   }
 
   useEffect(() => {
