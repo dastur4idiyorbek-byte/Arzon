@@ -325,3 +325,39 @@ class TelegramLogin(Base):
     # To'ldirilgan bo'lsa — bu kirish emas, MAVJUD hisobga Telegramni ulash so'rovi.
     user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     yaratilgan_vaqt: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Aksiya(Base):
+    """🎁 Sovg'a aksiyasi: sotuvchi 6 belgili kodlar oladi va ularni sovg'a qiladigan narsalariga yopishtiradi.
+
+    Har bir kod `oraliq` ta xarid ichidan bittasiga TASODIFIY chiqadi (kodlar tartib bilan emas, aralash chiqadi).
+    Jami: `kodlar_soni × oraliq` ta xarid. Sovg'a nimaligi mijozga aytilmaydi — kodni do'konga ko'rsatadi.
+    Qo'shimcha to'lov yo'q: aksiya davomida narx oshirilsa yoki chegirma olib tashlansa — ogohlantirish yoziladi.
+    """
+    __tablename__ = "aksiyalar"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    store_id: Mapped[int] = mapped_column(ForeignKey("stores.id", ondelete="CASCADE"), index=True)
+    turi: Mapped[str] = mapped_column(String(20), default="sovga")
+    holat: Mapped[str] = mapped_column(String(20), default="faol", index=True)  # faol|tugadi
+    kodlar_soni: Mapped[int] = mapped_column(Integer)
+    oraliq: Mapped[int] = mapped_column(Integer)        # har kod nechta xarid ichidan biriga chiqadi
+    jami_xarid: Mapped[int] = mapped_column(Integer)    # kodlar_soni × oraliq (qaytgan kodlar uchun oshishi mumkin)
+    hisoblagich: Mapped[int] = mapped_column(Integer, default=0)  # aksiyaga sanalgan xaridlar soni
+    ogohlantirishlar: Mapped[list] = mapped_column(JSON, default=list)
+    yaratilgan_vaqt: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    tugagan_vaqt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AksiyaKod(Base):
+    __tablename__ = "aksiya_kodlari"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    aksiya_id: Mapped[int] = mapped_column(ForeignKey("aksiyalar.id", ondelete="CASCADE"), index=True)
+    store_id: Mapped[int] = mapped_column(ForeignKey("stores.id", ondelete="CASCADE"), index=True)
+    kod: Mapped[str] = mapped_column(String(6), unique=True, index=True)
+    navbat: Mapped[int] = mapped_column(Integer)  # nechanchi xaridda chiqadi (sir: sotuvchiga ham ko'rsatilmaydi)
+    holat: Mapped[str] = mapped_column(String(20), default="kutilmoqda")  # kutilmoqda|chiqdi|berildi|bekor
+    eslatma: Mapped[str | None] = mapped_column(String(255), nullable=True)  # faqat sotuvchiga: «quloqchin»
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"), nullable=True, index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    chiqqan_vaqt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    berilgan_vaqt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

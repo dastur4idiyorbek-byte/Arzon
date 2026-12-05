@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Product, PromoCode, Store, PickupPoint, Order, User, YetkazishHudud
 from ..security import require_admin, check_store_access, get_admin_store_ids, is_super_admin
-from ..models import _as_aware, _now, qaynoq_faol, sotuv_narxi, umumiy_foiz
+from ..models import _as_aware, _now, qaynoq_faol, skidka_faol, sotuv_narxi, umumiy_foiz
+from ..services.aksiya import narx_ogohlantirishi, ogohlantirish_yuborish, sovga_xabarlari, xaridni_sanash
 from ..services.push import push_store_admins, push_user, send_push_many
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -108,11 +109,14 @@ def add_product(store_id: int, payload: ProductBody, admin_id: int = Depends(req
 
 
 @router.patch("/products/{product_id}")
-def update_product(product_id: int, payload: ProductBody, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+def update_product(product_id: int, payload: ProductBody, background: BackgroundTasks,
+                   admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
     product = db.get(Product, product_id)
     if product is None:
         raise HTTPException(404, "Mahsulot topilmadi.")
-    check_store_access(admin_id, product.store_id, db)
+    store = check_store_access(admin_id, product.store_id, db)
+    eski_narx = float(product.narxi)
+    eski_skidka = product.skidka_foizi if skidka_faol(product) else 0
     updates = payload.model_dump(exclude_unset=True)
     for field, value in updates.items():
         setattr(product, field, value)
@@ -120,9 +124,19 @@ def update_product(product_id: int, payload: ProductBody, admin_id: int = Depend
         product.yakuniy_narx = round(product.narxi * (100 - product.skidka_foizi) / 100, 2)
     else:
         product.yakuniy_narx = None
+    # 🎁 Aksiya davomida narxni oshirish / chegirmani olib tashlash — xaridor sovg'a uchun yashirin to'laydi.
+    sabablar = []
+    if float(product.narxi) > eski_narx:
+        sabablar.append(f"narx oshirildi {eski_narx:,.0f} → {float(product.narxi):,.0f} som".replace(",", " "))
+    yangi_skidka = product.skidka_foizi if skidka_faol(product) else 0
+    if yangi_skidka < eski_skidka:
+        sabablar.append(f"chegirma {eski_skidka}% → {yangi_skidka}%" + (" (olib tashlandi)" if not yangi_skidka else ""))
+    ogoh = narx_ogohlantirishi(db, product, sabablar)
     db.commit()
     db.refresh(product)
-    return {"id": product.id, "ok": True}
+    if ogoh:
+        background.add_task(ogohlantirish_yuborish, store.id, store.nomi, ogoh)
+    return {"id": product.id, "ok": True, "ogohlantirish": ogoh}
 
 
 class QaynoqBody(BaseModel):
@@ -165,14 +179,19 @@ def start_hot_deal(product_id: int, body: QaynoqBody, background: BackgroundTask
 
 
 @router.delete("/products/{product_id}/qaynoq")
-def stop_hot_deal(product_id: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+def stop_hot_deal(product_id: int, background: BackgroundTasks,
+                  admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
     product = db.get(Product, product_id)
     if product is None:
         raise HTTPException(404, "Mahsulot topilmadi.")
-    check_store_access(admin_id, product.store_id, db)
+    store = check_store_access(admin_id, product.store_id, db)
+    ogoh = narx_ogohlantirishi(db, product, [f"🔥 qaynoq −{product.qaynoq_foizi}% chegirma muddatidan oldin to'xtatildi"]) \
+        if qaynoq_faol(product) else None
     product.qaynoq_foizi, product.qaynoq_tugash = 0, None
     db.commit()
-    return {"ok": True}
+    if ogoh:
+        background.add_task(ogohlantirish_yuborish, store.id, store.nomi, ogoh)
+    return {"ok": True, "ogohlantirish": ogoh}
 
 
 @router.delete("/products/{product_id}")
@@ -272,8 +291,11 @@ def accept_payment(order_id: int, admin_id: int = Depends(require_admin), db: Se
         order.ai_xulosasi = "mos_keladi"
     order.tolov_holati = "tasdiqlandi"
     order.holat = "yangi"
+    sovga = xaridni_sanash(db, order)  # 🎁 aksiya: bu xaridga sovg'a kodi chiqdimi
     db.commit()
     push_user(db, db.get(User, order.user_id), "To'lov tasdiqlandi", "Buyurtmangiz do'konga yuborildi.", {"type": "order", "order_id": order.id})
+    if sovga:
+        sovga_xabarlari(db, sovga, order)
     return {"id": order.id, "tolov_holati": order.tolov_holati, "ai_xulosasi": order.ai_xulosasi}
 
 

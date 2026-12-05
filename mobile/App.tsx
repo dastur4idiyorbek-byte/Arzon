@@ -40,6 +40,7 @@ import AdminVerifyScreen from "./src/screens/panels/AdminVerifyScreen";
 import AdminPickupsScreen from "./src/screens/panels/AdminPickupsScreen";
 import AdminStatsScreen from "./src/screens/panels/AdminStatsScreen";
 import AdminPromoScreen from "./src/screens/panels/AdminPromoScreen";
+import AdminAksiyaScreen from "./src/screens/panels/AdminAksiyaScreen";
 import SuperAdminHomeScreen from "./src/screens/panels/SuperAdminHomeScreen";
 import KuryerHomeScreen from "./src/screens/panels/KuryerHomeScreen";
 
@@ -173,6 +174,7 @@ function RootNav() {
       <Root.Screen name="AdminVerify" component={AdminVerifyScreen} options={{ title: "Punktda kod tekshirish" }} />
       <Root.Screen name="AdminPickups" component={AdminPickupsScreen} options={{ title: "Punktlar" }} />
       <Root.Screen name="AdminPromo" component={AdminPromoScreen} options={{ title: "Promo kodlar" }} />
+      <Root.Screen name="AdminAksiya" component={AdminAksiyaScreen} options={{ title: "🎁 Sovg'a aksiyasi" }} />
       <Root.Screen name="AdminStats" component={AdminStatsScreen} options={{ title: "Statistika" }} />
       {/* Yagona super-admin paneli */}
       <Root.Screen name="SuperAdminHome" component={SuperAdminHomeScreen} options={{ title: "👑 Super-admin" }} />

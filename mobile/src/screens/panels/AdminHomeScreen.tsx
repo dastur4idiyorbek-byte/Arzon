@@ -101,6 +101,7 @@ export default function AdminHomeScreen({ navigation }: any) {
   const kundalik: PanelBolim[] = [
     { key: "AdminOrders", label: "Buyurtmalar", izoh: yangi ? `${yangi} ta yangi buyurtma kutmoqda` : "Chek, AI xulosa, qabul qilish", icon: "receipt-outline", rang: colors.store, son: yangi },
     { key: "AdminProducts", label: kafe ? "Taomlar" : "Tovarlar", izoh: "Qo'shish, tahrirlash, o'chirish", icon: "pricetags-outline", rang: colors.brand },
+    { key: "AdminAksiya", label: "🎁 Aksiya", izoh: "Sovg'a kodlari: yopishtiring — xaridorlarga aralash chiqadi", icon: "gift-outline", rang: colors.sale },
     { key: "AdminVerify", label: "Punktda kod tekshirish", izoh: "Mijoz kodini tasdiqlash", icon: "key-outline", rang: colors.info },
     { key: "AdminStats", label: "Statistika", izoh: "Buyurtmalar va tushum", icon: "stats-chart-outline", rang: colors.info },
   ];

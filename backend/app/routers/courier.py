@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Order, YetkazishHudud, User
 from ..security import require_kuryer
+from ..services.aksiya import kodni_qaytarish
 from ..services.push import push_user
 
 router = APIRouter(prefix="/api/courier", tags=["courier"])
@@ -92,6 +93,7 @@ def customer_rejected(order_id: int, db: Session = Depends(get_db), courier: Use
     refund = (Decimal(str(order.oldindan_summa or 0)) - delivery).quantize(Decimal("0.01"))
     order.qaytarilgan_summa = float(max(refund, Decimal("0")))
     order.holat = "mijoz_rad_etdi"
+    kodni_qaytarish(db, order)  # 🎁 sovg'a kodi boshqa xaridorga qaytadan tasodifiy chiqadi
     db.commit()
     push_user(db, db.get(User, order.user_id), "Buyurtma rad etildi", f"Qaytariladigan summa: {order.qaytarilgan_summa}", {"type": "order", "order_id": order.id})
     return {"id": order.id, "qaytarilgan_summa": float(order.qaytarilgan_summa), "holat": order.holat}

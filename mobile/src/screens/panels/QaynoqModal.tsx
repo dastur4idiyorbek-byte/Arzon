@@ -45,8 +45,10 @@ export function QaynoqModal({ tovar, onYop, onSaqlandi }: { tovar: any | null; o
     Alert.alert("To'xtatish", "Qaynoq chegirma to'xtatilsinmi?", [
       { text: "Yo'q", style: "cancel" },
       { text: "To'xtatish", style: "destructive", onPress: async () => {
-        const r = await api(`/api/admin/products/${tovar.id}/qaynoq`, { method: "DELETE" });
-        if (r.ok) onSaqlandi(); else Alert.alert("Xatolik", xatoMatni(r.status, r.data));
+        const r = await api<any>(`/api/admin/products/${tovar.id}/qaynoq`, { method: "DELETE" });
+        if (!r.ok) return Alert.alert("Xatolik", xatoMatni(r.status, r.data));
+        if (r.data?.ogohlantirish) Alert.alert("⚠️ Qimor xavfi — ogohlantirish", `${r.data.ogohlantirish}\n\n🎁 Sovg'a aksiyasi davomida chegirmani olib tashlash ARZON ma'muriyatiga yuborildi.`);
+        onSaqlandi();
       } },
     ]);
   }

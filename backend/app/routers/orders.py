@@ -157,7 +157,8 @@ def checkout(payload: CheckoutRequest, db: Session = Depends(get_db), user: User
             "xabar": "To'lov cheki yuklanishi kerak. Buyurtma kodi to'lov tasdiqlangach beriladi."}
 
 
-def _order_out(db: Session, o: Order, stores: dict, zones: dict) -> dict:
+def _order_out(db: Session, o: Order, stores: dict, zones: dict, sovgalar: dict | None = None) -> dict:
+    sovga = (sovgalar or {}).get(o.id) if o.tolov_holati == "tasdiqlandi" else None
     store = stores.get(o.store_id)
     zone = zones.get(o.hudud_id) if o.hudud_id else None
     vaqt = (zone.vaqt_oraligi if zone and zone.vaqt_oraligi else o.boshlanish_soati)
@@ -171,6 +172,8 @@ def _order_out(db: Session, o: Order, stores: dict, zones: dict) -> dict:
             "hudud_nomi": o.hudud_nomi, "boshlanish_soati": o.boshlanish_soati, "yetkazish_vaqti": vaqt,
             "manzil": o.manzil, "chek_rasm_url": o.chek_rasm_url,
             "mijoz_rad_etdi": o.holat == "mijoz_rad_etdi",
+            # 🎁 Sovg'a: nimaligi aytilmaydi — mijoz kodni do'konga ko'rsatadi.
+            "sovga_kodi": sovga.kod if sovga else None, "sovga_berildi": bool(sovga and sovga.holat == "berildi"),
             "yaratilgan_vaqt": o.yaratilgan_vaqt.isoformat() if o.yaratilgan_vaqt else None}
 
 
@@ -180,7 +183,9 @@ def my_orders(db: Session = Depends(get_db), user: User = Depends(get_current_us
     stores = {s.id: s for s in db.scalars(select(Store).where(Store.id.in_({o.store_id for o in orders}))).all()} if orders else {}
     zone_ids = {o.hudud_id for o in orders if o.hudud_id}
     zones = {z.id: z for z in db.scalars(select(YetkazishHudud).where(YetkazishHudud.id.in_(zone_ids))).all()} if zone_ids else {}
-    return [_order_out(db, o, stores, zones) for o in orders]
+    from .aksiya import sovga_kodlari
+    sovgalar = sovga_kodlari(db, [o.id for o in orders])
+    return [_order_out(db, o, stores, zones, sovgalar) for o in orders]
 
 
 FINISHED_ORDER_STATES = ("topshirildi", "bekor_qilindi", "mijoz_rad_etdi")
