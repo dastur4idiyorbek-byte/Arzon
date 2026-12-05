@@ -46,7 +46,8 @@ export function Tovarlar({ o }: { o: Order }) {
   );
 }
 
-export function Hisob({ o }: { o: Order }) {
+/** `sotuvchi` — sotuvchi panelida: «tejadingiz» o'rniga xaridor qancha tejagani, to'lov holati sotuvchi tilida. */
+export function Hisob({ o, sotuvchi }: { o: Order; sotuvchi?: boolean }) {
   const tovar = o.tovar_summa ?? (o.mahsulotlar || []).reduce((a: number, m: any) => a + Number(m.narxi) * Number(m.soni), 0);
   const asl = o.asl_summa ?? tovar;
   const chegirma = o.chegirma_summa ?? Math.max(0, asl - tovar);
@@ -67,14 +68,15 @@ export function Hisob({ o }: { o: Order }) {
       <View style={s.chiziq} />
       <Qator a="Jami" b={`${money(Number(o.jami_narx) + yetkazish)} som`} katta />
       {tejash > 0 && (
-        <View style={s.tejash}><Text style={s.tejashText}>🎉 Siz {money(Math.round(tejash))} som tejadingiz</Text></View>
+        <View style={s.tejash}><Text style={s.tejashText}>{sotuvchi ? `🏷 Xaridor ${money(Math.round(tejash))} som tejadi` : `🎉 Siz ${money(Math.round(tejash))} som tejadingiz`}</Text></View>
       )}
       <View style={s.chiziq} />
       <Qator a={qoldiq > 0 ? "Oldindan to'lov (50% + yetkazish)" : "To'lov (100% oldindan)"} b={`${money(oldindan)} som`} qalin />
       <Text style={[s.tolovHolat, { color: bekor ? colors.textMuted : tolandi ? YASHIL : chekBor ? colors.info : colors.warn }]}>
         {bekor ? (Number(o.qaytarilgan_summa || 0) > 0 ? `↩️ Qaytarildi: ${money(o.qaytarilgan_summa || 0)} som` : "Bekor qilingan")
-          : tolandi ? "✅ To'langan — sotuvchi tasdiqladi"
-          : chekBor ? "🔎 Chek yuborildi — sotuvchi tekshiryapti" : "⏳ Hali to'lanmagan — chek yuklang"}
+          : tolandi ? (sotuvchi ? "✅ To'lov tasdiqlangan" : "✅ To'langan — sotuvchi tasdiqladi")
+          : chekBor ? (sotuvchi ? "🔎 Chek keldi — tekshirib tasdiqlang" : "🔎 Chek yuborildi — sotuvchi tekshiryapti")
+          : sotuvchi ? "⏳ Xaridor hali to'lamagan" : "⏳ Hali to'lanmagan — chek yuklang"}
       </Text>
       {qoldiq > 0 && <Qator a="Qo'liga olganda to'lanadi" b={`${money(qoldiq)} som`} qalin />}
     </View>
@@ -109,8 +111,30 @@ export function hozirgiHolat(o: Order): { ikon: string; matn: string; rang: stri
   return { ikon: "information-circle-outline", matn: h, rang: colors.textMuted };
 }
 
-export function HozirgiHolat({ o }: { o: Order }) {
-  const x = hozirgiHolat(o);
+/** Sotuvchi uchun: hozir SIZ nima qilishingiz kerak. */
+export function sotuvchiHolati(o: Order & { yetkazish_rejimi?: string }): { ikon: string; matn: string; rang: string } {
+  const h = o.holat;
+  const punkt = o.yetkazish_turi !== "kuryer";
+  const platforma = o.yetkazish_turi === "kuryer" && o.yetkazish_rejimi === "platforma";
+  if (h === "tolov_kutilmoqda") {
+    return o.chek_rasm_url
+      ? { ikon: "alert-circle-outline", matn: "Chek keldi. Summani hisobingizdan tekshiring va tasdiqlang yoki rad eting.", rang: colors.warn }
+      : { ikon: "time-outline", matn: "Xaridor hali to'lamagan — chek kelishi kutilmoqda. 48 soatda kelmasa bekor bo'ladi.", rang: colors.textMuted };
+  }
+  if (h === "yangi") return { ikon: "hand-left-outline", matn: "To'lov tasdiqlandi. Buyurtmani qabul qilib, tayyorlashni boshlang.", rang: colors.warn };
+  if (h === "tayyorlanmoqda") return punkt
+    ? { ikon: "construct-outline", matn: "Tayyorlang. Tayyor bo'lgach «Tayyor — mijozni chaqirish»ni bosing — xaridorga xabar boradi.", rang: colors.info }
+    : { ikon: "construct-outline", matn: platforma ? "Tayyorlang — ARZON kuryeri olib ketadi." : "Tayyorlang va yetkazib bering.", rang: colors.info };
+  if (h === "tayyor") return { ikon: "qr-code-outline", matn: "Xaridorga «keling» xabari ketdi. Kelganda QR kodini skaner qilib topshiring.", rang: YASHIL };
+  if (h === "yolda") return { ikon: "bicycle-outline", matn: "Kuryer yo'lda.", rang: colors.info };
+  if (h === "topshirildi") return { ikon: "checkmark-done-outline", matn: "Topshirildi. Buyurtma yakunlandi.", rang: YASHIL };
+  if (h === "mijoz_rad_etdi") return { ikon: "return-down-back-outline", matn: "Xaridor rad etdi.", rang: colors.sale };
+  if (h === "bekor_qilindi") return { ikon: "close-circle-outline", matn: o.tolov_holati === "rad_etildi" ? "Chekni rad etdingiz — buyurtma bekor qilindi." : "Buyurtma bekor qilindi.", rang: colors.sale };
+  return { ikon: "information-circle-outline", matn: h, rang: colors.textMuted };
+}
+
+export function HozirgiHolat({ o, sotuvchi }: { o: Order; sotuvchi?: boolean }) {
+  const x = sotuvchi ? sotuvchiHolati(o) : hozirgiHolat(o);
   return (
     <View style={[s.hozir, { borderColor: x.rang }]}>
       <Ionicons name={x.ikon as any} size={20} color={x.rang} />

@@ -15,7 +15,7 @@ import { Screen, Card, Field, Btn } from "./PanelUI";
 import { Input, PrimaryButton, Badge } from "../../ui/Form";
 import { QrSkaner, jonliSkanerBor } from "../../ui/QrSkaner";
 import { HOLAT } from "../OrdersScreen";
-import { qatorMatni } from "../../types";
+import { Tovarlar } from "../../ui/BuyurtmaTarkibi";
 
 export default function AdminVerifyScreen({ route }: any) {
   const { storeId } = route.params;
@@ -77,9 +77,7 @@ export default function AdminVerifyScreen({ route }: any) {
           {Number(res.qoldiq_summa || 0) > 0
             ? <Field label="Qo'liga borganda to'lanadi" value={`${money(res.qoldiq_summa)} so'm`} />
             : <Field label="To'lov" value="✅ To'liq to'langan" />}
-          {(res.mahsulotlar || []).map((m: any, i: number) => (
-            <Text key={i} style={s.item}>• {qatorMatni(m)}</Text>
-          ))}
+          <View style={{ marginTop: 10 }}><Tovarlar o={res} /></View>
           {!!res.mijoz_tel && <Btn label="📞 Mijozga qo'ng'iroq" tone="ghost" onPress={() => callPhone(res.mijoz_tel)} style={{ marginTop: 10 }} />}
           {topshirsaBoladi
             ? <Btn label="✅ Tovarni topshirdim" tone="store" onPress={topshir} disabled={busy} style={{ marginTop: 10 }} />
