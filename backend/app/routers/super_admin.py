@@ -10,7 +10,7 @@ from ..database import SessionLocal, get_db
 from ..models import (SotuvchiSorovi, ObunaTarif, Store, User, PlatformaTolovUsuli,
                       YetkazishHudud, PlatformaSozlama, Order, Product, Media, Shikoyat, _as_aware, _now)
 from ..security import get_current_user, require_super_admin
-from ..services.push import push_user, send_push
+from ..services.push import all_tokens, push_user, send_push_many
 from ..services.telegram import notify_user as tg_notify
 from .complaints import complaint_out
 
@@ -555,13 +555,12 @@ class BroadcastBody(BaseModel):
 
 def _send_broadcast(title: str, body: str) -> None:
     with SessionLocal() as db:
-        for token in db.scalars(select(User.expo_push_token).where(User.expo_push_token.is_not(None))).all():
-            send_push(token, title, body, {"type": "broadcast"})
+        send_push_many(all_tokens(db), title, body, {"type": "broadcast"})
 
 
 @router.post("/broadcast")
 def broadcast(payload: BroadcastBody, background: BackgroundTasks, db: Session = Depends(get_db), _: User = Depends(require_super_admin)):
-    recipients = db.scalar(select(func.count(User.id)).where(User.expo_push_token.is_not(None))) or 0
+    recipients = len(all_tokens(db))  # qurilmalar soni
     background.add_task(_send_broadcast, payload.title.strip(), payload.body.strip())
     return {"yuboriladi": recipients}
 

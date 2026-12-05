@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from ..models import Store, User, _as_aware
 from ..services import auth as auth_service
+from ..services.push import remove_token, save_token, user_tokens
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -137,9 +138,35 @@ def me(user: User = Depends(get_native_user), db: Session = Depends(get_db)):
     return _response(db, user)
 
 
+class PushBody(BaseModel):
+    token: str = Field(min_length=10, max_length=255)
+
+
+@router.post("/push")
+def push_register(payload: PushBody, user: User = Depends(get_native_user), db: Session = Depends(get_db)):
+    """Qurilmani bildirishnomalar uchun ro'yxatga olish (hisobning boshqa qurilmalari saqlanib qoladi)."""
+    save_token(db, user, payload.token.strip())
+    db.commit()
+    return {"ok": True, "qurilmalar": len(user_tokens(db, user.id))}
+
+
+@router.delete("/push")
+def push_unregister(payload: PushBody, user: User = Depends(get_native_user), db: Session = Depends(get_db)):
+    """Shu qurilmadan chiqish: faqat shu qurilma tokeni o'chadi."""
+    remove_token(db, user, payload.token.strip())
+    db.commit()
+    return {"ok": True}
+
+
 @router.patch("/me")
 def patch_me(payload: ProfileUpdate, user: User = Depends(get_native_user), db: Session = Depends(get_db)):
     updates = payload.model_dump(exclude_unset=True)
+    if "expo_push_token" in updates:  # eski ilova versiyalari tokenni shu yerdan yuboradi
+        token = (updates.pop("expo_push_token") or "").strip()
+        if token:
+            save_token(db, user, token)
+        else:
+            remove_token(db, user, user.expo_push_token)
     if "tel" in updates and (updates["tel"] or "").strip() != (user.tel or ""):
         user.tel_tasdiqlangan = False  # qo'lda kiritilgan raqam tasdiqlanmagan hisoblanadi
     for field, value in updates.items():

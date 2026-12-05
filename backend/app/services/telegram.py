@@ -71,12 +71,13 @@ def _find_pending(db: Session, token: str) -> TelegramLogin | None:
     return login
 
 
-def _pending_for(db: Session, telegram_id: int) -> TelegramLogin | None:
-    """Shu Telegram foydalanuvchisi /start bosgan, hali tasdiqlanmagan eng so'nggi kirish."""
-    login = db.scalar(select(TelegramLogin).where(
+def _pending_for(db: Session, telegram_id: int) -> list[TelegramLogin]:
+    """Shu Telegram foydalanuvchisi /start bosgan, hali tasdiqlanmagan kirishlar.
+    Bir nechta qurilmadan bir vaqtda kirilayotgan bo'lsa — bitta raqam ulashish hammasini tasdiqlaydi."""
+    logins = db.scalars(select(TelegramLogin).where(
         TelegramLogin.telegram_id == telegram_id, TelegramLogin.holat == "kutilmoqda",
-    ).order_by(TelegramLogin.id.desc()))
-    return None if login is None or is_expired(login) else login
+    ).order_by(TelegramLogin.id.desc())).all()
+    return [x for x in logins if not is_expired(x)]
 
 
 def normalize_phone(raw: str) -> str:
@@ -105,17 +106,20 @@ def handle_update(db: Session, update: dict) -> None:
             _api("sendMessage", {"chat_id": chat_id, "text": "Iltimos, pastdagi tugma orqali o'zingizning raqamingizni ulashing.",
                                  "reply_markup": CONTACT_KEYBOARD})
             return
-        login = _pending_for(db, int(sender["id"]))
-        if login is None:
+        logins = _pending_for(db, int(sender["id"]))
+        if not logins:
             _api("sendMessage", {"chat_id": chat_id, "text": "Havola eskirgan. Ilovadan qaytadan urinib ko'ring.",
                                  "reply_markup": REMOVE_KEYBOARD})
             return
-        login.ism = " ".join(x for x in (sender.get("first_name"), sender.get("last_name")) if x) or None
-        login.username = sender.get("username")
-        login.tel = normalize_phone(contact.get("phone_number") or "") or None
-        login.holat = "tasdiqlandi"
+        for login in logins:
+            login.ism = " ".join(x for x in (sender.get("first_name"), sender.get("last_name")) if x) or None
+            login.username = sender.get("username")
+            login.tel = normalize_phone(contact.get("phone_number") or "") or None
+            login.holat = "tasdiqlandi"
         db.commit()
-        _api("sendMessage", {"chat_id": chat_id, "text": "✅ Tasdiqlandi. ARZON ilovasiga qayting.",
+        qurilma = f" ({len(logins)} ta qurilma)" if len(logins) > 1 else ""
+        _api("sendMessage", {"chat_id": chat_id, "text": f"✅ Tasdiqlandi{qurilma}. ARZON ilovasiga qayting.\n\n"
+                             "Bitta Telegram bilan bir nechta telefon yoki planshetda kirishingiz mumkin.",
                              "reply_markup": REMOVE_KEYBOARD})
         return
 

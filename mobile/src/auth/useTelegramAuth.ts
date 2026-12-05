@@ -14,7 +14,8 @@ import { api, xatoMatni } from "../api";
 import { useAuth, AuthUser } from "./AuthContext";
 
 type Start = { token: string; bot_url: string; muddat_soniya: number };
-type Poll = { holat: "kutilmoqda" } | { holat: "tasdiqlandi"; token: string; user: AuthUser; roles: string[] };
+type Poll = { holat: "kutilmoqda" }
+  | { holat: "tasdiqlandi" | "boshqa_hisob"; token: string; user: AuthUser; roles: string[] };
 
 const ORALIQ_MS = 2000;
 
@@ -51,6 +52,16 @@ export function useTelegramAuth(rejim: "kirish" | "ulash", onDone?: () => void) 
       toxta();
       await signInWithToken(r.data.token, r.data.user, r.data.roles);
       doneRef.current?.();
+    } else if (r.ok && r.data?.holat === "boshqa_hisob") {
+      // Bu Telegram boshqa (masalan, boshqa telefonda ochilgan) ARZON hisobiga ulangan — o'sha hisobga o'tish taklifi.
+      toxta();
+      const d = r.data;
+      Alert.alert("Bu Telegram boshqa hisobga ulangan",
+        `Bu Telegram ARZON ID #${d.user.id}${d.user.ism ? ` (${d.user.ism})` : ""} hisobiga ulangan. ` +
+        "Bitta Telegram bilan bir nechta qurilmada kirish mumkin — shu qurilmada ham o'sha hisobga o'tasizmi?", [
+          { text: "Yo'q", style: "cancel" },
+          { text: "Ha, o'tish", onPress: async () => { await signInWithToken(d.token, d.user, d.roles); doneRef.current?.(); } },
+        ]);
     } else if (!r.ok && r.status !== 0) {
       toxta();
       Alert.alert(rejim === "ulash" ? "Ulanmadi" : "Kirib bo'lmadi", xatoMatni(r.status, r.data));

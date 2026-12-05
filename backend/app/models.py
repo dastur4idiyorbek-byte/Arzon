@@ -361,3 +361,12 @@ class AksiyaKod(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     chiqqan_vaqt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     berilgan_vaqt: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PushToken(Base):
+    """Bitta hisob — bir nechta qurilma: har qurilmaning o'z Expo push tokeni (hammasiga bildirishnoma boradi)."""
+    __tablename__ = "push_tokenlar"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    yangilangan: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

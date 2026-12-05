@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..models import Aksiya, AksiyaKod, Order, Store, User, _now
-from .push import push_store_admins, push_user_id, send_push
+from .push import push_store_admins, push_user_id
 from .telegram import notify_user
 
 logger = logging.getLogger(__name__)
@@ -138,6 +138,6 @@ def ogohlantirish_yuborish(store_id: int, store_nomi: str, matn: str) -> None:
     try:
         with SessionLocal() as db:
             for u in _super_adminlar(db):
-                send_push(u.expo_push_token, "⚠️ Aksiya xavfi", f"{store_nomi}: {matn}", {"type": "aksiya_xavf"})
+                push_user_id(db, u.id, "⚠️ Aksiya xavfi", f"{store_nomi}: {matn}", {"type": "aksiya_xavf"})
     except Exception as exc:  # pragma: no cover - faqat log
         logger.warning("Aksiya ogohlantirish push xatosi: %s", exc)

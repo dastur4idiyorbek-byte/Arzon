@@ -81,14 +81,50 @@ def test_link_telegram_to_email_account(client, monkeypatch):
     assert me["user"]["tel_tasdiqlangan"] is False
 
 
-def test_link_refuses_telegram_owned_by_another_account(client, monkeypatch):
+def test_link_to_telegram_of_another_account_offers_that_account(client, monkeypatch):
+    """Ikkinchi qurilmada boshqa hisob ochilgan bo'lsa — Telegram egasining hisobiga o'tishni taklif qiladi."""
     _configure(monkeypatch)
-    _tg_user(555)
+    _, owner_id = _tg_user(555)
     headers, _ = _register(client, "other@example.test")
     token = client.post("/api/auth/telegram/link/start", headers=headers).json()["token"]
     _confirm(client, token, tg_id=555)
-    assert client.post("/api/auth/telegram/poll", json={"token": token}).status_code == 409
-    assert client.get("/api/auth/me", headers=headers).json()["user"]["telegram_id"] is None
+    r = client.post("/api/auth/telegram/poll", json={"token": token})
+    assert r.status_code == 200 and r.json()["holat"] == "boshqa_hisob" and r.json()["user"]["id"] == owner_id
+    assert client.get("/api/auth/me", headers=headers).json()["user"]["telegram_id"] is None  # email hisobi o'zgarmadi
+
+
+def test_one_telegram_on_several_devices_at_once(client, monkeypatch):
+    _configure(monkeypatch)
+    t1 = client.post("/api/auth/telegram/start").json()["token"]
+    t2 = client.post("/api/auth/telegram/start").json()["token"]
+    _start_bot(client, t1, 777)
+    _start_bot(client, t2, 777)
+    _share_contact(client, 777)  # bitta raqam ulashish ikkala qurilmani tasdiqlaydi
+    a = client.post("/api/auth/telegram/poll", json={"token": t1}).json()
+    b = client.post("/api/auth/telegram/poll", json={"token": t2}).json()
+    assert a["holat"] == b["holat"] == "tasdiqlandi" and a["user"]["id"] == b["user"]["id"]
+
+
+def test_push_goes_to_every_device_and_logout_is_per_device(client, monkeypatch):
+    from backend.app.services import push as push_service
+    sent = []
+    monkeypatch.setattr(push_service, "send_push", lambda token, t, b, d=None: sent.append(("one", token)) or True)
+    monkeypatch.setattr(push_service, "send_push_many", lambda tokens, t, b, d=None: sent.append(("many", tuple(tokens))) or len(tokens))
+    h1, uid = _tg_user(778)
+    for tok in ("ExponentPushToken[tel]", "ExponentPushToken[planshet]"):
+        assert client.post("/api/auth/push", headers=h1, json={"token": tok}).status_code == 200
+    with SessionLocal() as db:
+        assert push_service.push_user_id(db, uid, "Salom", "x")
+    assert sent[-1] == ("many", ("ExponentPushToken[tel]", "ExponentPushToken[planshet]"))
+    client.request("DELETE", "/api/auth/push", headers=h1, json={"token": "ExponentPushToken[tel]"})
+    with SessionLocal() as db:
+        push_service.push_user_id(db, uid, "Salom", "x")
+    assert sent[-1] == ("one", "ExponentPushToken[planshet]")
+    # qurilma boshqa hisobga o'tsa — token yangi egaga ko'chadi
+    h2, uid2 = _tg_user(779)
+    client.post("/api/auth/push", headers=h2, json={"token": "ExponentPushToken[planshet]"})
+    with SessionLocal() as db:
+        assert push_service.user_tokens(db, uid) == [] and push_service.user_tokens(db, uid2) == ["ExponentPushToken[planshet]"]
 
 
 def test_webhook_rejects_wrong_or_missing_secret(client, monkeypatch):
