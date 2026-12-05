@@ -1,5 +1,4 @@
-import React, { useEffect, useRef } from "react";
-import { View, ActivityIndicator } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
 import { StatusBar } from "expo-status-bar";
 import * as Notifications from "expo-notifications";
 import { NavigationContainer, createNavigationContainerRef } from "@react-navigation/native";
@@ -13,6 +12,8 @@ import { CartProvider, useCart } from "./src/cart/CartContext";
 import { PromptProvider } from "./src/ui/Prompt";
 import { ChooserProvider } from "./src/ui/Chooser";
 import ErrorBoundary from "./src/ui/ErrorBoundary";
+import { UygonishEkrani } from "./src/ui/UygonishEkrani";
+import { serverTayyor } from "./src/server";
 import { useOtaUpdate } from "./src/useOtaUpdate";
 import LoginScreen from "./src/screens/LoginScreen";
 import CatalogScreen from "./src/screens/CatalogScreen";
@@ -145,13 +146,20 @@ function MainTabs() {
 
 function RootNav() {
   const { loading } = useAuth();
-  if (loading) {
-    return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg }}>
-        <ActivityIndicator size="large" color={colors.brand} />
-      </View>
-    );
-  }
+  // Render bepul serveri uxlagan bo'lsa — uyg'onguncha logotip animatsiyasi (oddiy «zagruzka» o'rniga).
+  const [server, setServer] = useState(false);
+  const [animatsiya, setAnimatsiya] = useState(true);
+  useEffect(() => { serverTayyor.then(() => setServer(true)); }, []);
+  const tayyor = server && !loading;
+  return (
+    <>
+      {tayyor && <Ilova />}
+      {animatsiya && <UygonishEkrani tayyor={tayyor} onTugadi={() => setAnimatsiya(false)} />}
+    </>
+  );
+}
+
+function Ilova() {
   // Mehmon rejimi: ilova darhol MainTabs (Katalog) bilan ochiladi.
   return (
     <Root.Navigator screenOptions={stackScreenOptions}>
