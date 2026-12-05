@@ -1,13 +1,15 @@
 /**
  * Magazin (Oshxona) boshqaruvi — sotuvchi arizasi tasdiqlangach profildagi «Sotuvchi bo'lish»
  * o'rnida turadigan bo'lim. Tepada do'kon kartochkasi (rasm, logotip, nom, tarif, necha kun qoldi,
- * tovarlar soni, yangi buyurtmalar), pastda bo'limlar ikki guruhda: «Kundalik ish» va «Sozlamalar».
+ * tovarlar soni, yangi buyurtmalar), pastda «Kundalik ish» bo'limlari. Kam ishlatiladigan «Sozlamalar»
+ * (profil, to'lov usullari, yetkazish, punktlar, promo kodlar) — tepada o'ngdagi ☰ menyuda.
  * Obuna tugagan (yoki do'kon to'xtatilgan) bo'lsa panel qulflanadi va
  * «Obunani yangilash» / «Pro ga o'tish» ko'rsatiladi.
  * Backend: GET /api/admin/stores.
  */
 import React, { useCallback, useLayoutEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../../api";
@@ -23,6 +25,8 @@ export default function AdminHomeScreen({ navigation }: any) {
   const [stores, setStores] = useState<AdminStore[]>([]);
   const [sel, setSel] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [menu, setMenu] = useState(false);
+  const insets = useSafeAreaInsets();
 
   const load = useCallback(async () => {
     const { ok, data } = await api<AdminStore[]>("/api/admin/stores");
@@ -35,9 +39,17 @@ export default function AdminHomeScreen({ navigation }: any) {
 
   // Sarlavha do'kon turiga qarab: «Magazin boshqaruvi» yoki «Oshxona boshqaruvi».
   const tanlangan = stores.find((x) => x.id === sel) || stores[0];
+  const menyuBor = !!tanlangan && !obunaTugagan(tanlangan);
   useLayoutEffect(() => {
-    navigation.setOptions({ title: tanlangan?.turi === "kafe" ? "Oshxona boshqaruvi" : "Magazin boshqaruvi" });
-  }, [navigation, tanlangan?.turi]);
+    navigation.setOptions({
+      title: tanlangan?.turi === "kafe" ? "Oshxona boshqaruvi" : "Magazin boshqaruvi",
+      headerRight: menyuBor ? () => (
+        <TouchableOpacity onPress={() => setMenu(true)} style={s.menuBtn} hitSlop={8}>
+          <Ionicons name="menu" size={22} color={colors.text} />
+        </TouchableOpacity>
+      ) : undefined,
+    });
+  }, [navigation, tanlangan?.turi, menyuBor]);
 
   if (loading) return <Loader />;
   if (!stores.length) return <Empty text="Sizga biriktirilgan do'kon yo'q." />;
@@ -146,8 +158,28 @@ export default function AdminHomeScreen({ navigation }: any) {
       <Text style={s.guruh}>Kundalik ish</Text>
       <View style={{ gap: spacing.sm }}>{kundalik.map((b) => <BolimKarta key={b.key} b={b} onPress={() => och(b.key)} />)}</View>
 
-      <Text style={s.guruh}>Sozlamalar</Text>
-      <View style={{ gap: spacing.sm }}>{sozlamalar.map((b) => <BolimKarta key={b.key} b={b} onPress={() => och(b.key)} />)}</View>
+      <TouchableOpacity style={s.sozlamaQator} onPress={() => setMenu(true)} activeOpacity={0.7}>
+        <Ionicons name="menu" size={18} color={colors.textMuted} />
+        <Text style={s.sozlamaText}>Sozlamalar: profil, to'lov, yetkazish, punktlar, promo</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+      </TouchableOpacity>
+
+      {/* ☰ Sozlamalar menyusi */}
+      <Modal visible={menu} transparent animationType="slide" onRequestClose={() => setMenu(false)}>
+        <View style={s.menuFon}>
+          <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setMenu(false)} />
+          <View style={[s.menuOyna, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
+            <View style={s.tutqich} />
+            <View style={s.menuBosh}>
+              <Text style={s.menuSarlavha}>Sozlamalar</Text>
+              <TouchableOpacity onPress={() => setMenu(false)} hitSlop={8}><Ionicons name="close" size={24} color={colors.textMuted} /></TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ gap: spacing.sm }}>
+              {sozlamalar.map((b) => <BolimKarta key={b.key} b={b} onPress={() => { setMenu(false); och(b.key); }} />)}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {store.tarif_turi === "lite" && (
         <TouchableOpacity style={s.pro} activeOpacity={0.85}
@@ -203,6 +235,14 @@ const s = StyleSheet.create({
   ogoh: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: spacing.md, padding: 10, borderRadius: 14, backgroundColor: colors.sale + "12" },
   ogohText: { flex: 1, color: colors.sale, fontWeight: "800", fontSize: font.small },
 
+  menuBtn: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.secondaryBg },
+  sozlamaQator: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: spacing.lg, paddingVertical: 12, paddingHorizontal: spacing.md, borderRadius: 14, backgroundColor: colors.bg, ...border.hair },
+  sozlamaText: { flex: 1, color: colors.textMuted, fontWeight: "700", fontSize: font.small },
+  menuFon: { flex: 1, backgroundColor: "rgba(15,23,42,0.45)" },
+  menuOyna: { maxHeight: "80%", backgroundColor: colors.bgSoft, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  tutqich: { alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: colors.line, marginBottom: spacing.md },
+  menuBosh: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: spacing.md },
+  menuSarlavha: { fontSize: font.h2, fontWeight: "900", color: colors.text },
   guruh: { fontSize: font.small, fontWeight: "800", color: colors.textMuted, letterSpacing: 0.6, textTransform: "uppercase", marginTop: spacing.xl, marginBottom: spacing.sm, marginLeft: 4 },
   pro: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: spacing.xl, padding: spacing.lg, borderRadius: 20, backgroundColor: colors.brandSoft },
   proSarlavha: { fontWeight: "900", color: colors.brand, fontSize: font.body },

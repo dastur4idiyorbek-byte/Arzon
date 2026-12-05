@@ -26,6 +26,22 @@ def send_push(token: str | None, title: str, body: str, data: dict | None = None
         return False
 
 
+def send_push_many(tokens: list[str], title: str, body: str, data: dict | None = None) -> int:
+    """Ko'p foydalanuvchiga: Expo bir so'rovda 100 tagacha xabar qabul qiladi."""
+    valid = [t for t in dict.fromkeys(tokens) if _valid(t)]
+    sent = 0
+    for i in range(0, len(valid), 100):
+        batch = [{"to": t, "title": title, "body": body, "sound": "default", **({"data": data} if data else {})}
+                 for t in valid[i:i + 100]]
+        try:
+            r = httpx.post(EXPO_URL, json=batch, headers={"Content-Type": "application/json", "Accept": "application/json"}, timeout=15)
+            if r.status_code == 200:
+                sent += len(batch)
+        except Exception as exc:
+            logger.warning("Expo batch push failed: %s", exc)
+    return sent
+
+
 def push_user(db: Session, user: User | None, title: str, body: str, data: dict | None = None) -> bool:
     return push_user_id(db, user.id, title, body, data) if user else False
 

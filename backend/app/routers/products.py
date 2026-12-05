@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import (ObunaTarif, PickupPoint, PlatformaTolovUsuli, Product, PromoCode, Store, User, YetkazishHudud,
-                      _as_aware, _now, skidka_faol, sotuv_narxi)
+                      _as_aware, _now, dokon_rasmlari, qaynoq_faol, skidka_faol, sotuv_narxi, umumiy_foiz)
 from ..services.catalog import reytinglar, sotilganlar, tavsiya_bali
 from ..security import get_current_user
 
@@ -34,6 +34,7 @@ def list_products(db: Session = Depends(get_db)):
 
 def product_out(product: Product, store: Store, reyting: tuple[float, int] | None, sotilgan: int, hozir=None) -> dict:
     faol = skidka_faol(product, hozir)
+    qaynoq = qaynoq_faol(product, hozir)
     ortacha, soni = reyting or (None, 0)
     return {
         "id": product.id, "store_id": product.store_id, "store_nomi": store.nomi,
@@ -41,6 +42,9 @@ def product_out(product: Product, store: Store, reyting: tuple[float, int] | Non
         "sotuv_narxi": sotuv_narxi(product, hozir),
         "skidka_foizi": product.skidka_foizi if faol else 0,
         "skidka_muddati": _as_aware(product.skidka_muddati).isoformat() if faol and product.skidka_muddati else None,
+        "qaynoq_foizi": product.qaynoq_foizi if qaynoq else 0,
+        "qaynoq_tugash": _as_aware(product.qaynoq_tugash).isoformat() if qaynoq else None,
+        "umumiy_foiz": umumiy_foiz(product, hozir),
         "olcham": product.olcham, "rang": product.rang, "rasm_nisbati": product.rasm_nisbati,
         "kategoriya": product.kategoriya, "holat_turi": product.holat_turi,
         "holat_izohi": product.holat_izohi, "porsiya": product.porsiya,
@@ -72,7 +76,8 @@ def store_detail(store_id: int, db: Session = Depends(get_db)):
     if store is None:
         raise HTTPException(404, "Do'kon topilmadi.")
     return {"id": store.id, "nomi": store.nomi, "turi": store.turi, "tarif_turi": store.tarif_turi,
-            "logo": store.logo, "logotip": store.logotip, "boshqaruvchi_ismi": store.boshqaruvchi_ismi, "manzil": store.manzil,
+            "logo": store.logo, "rasmlar": dokon_rasmlari(store),
+            "logotip": store.logotip, "boshqaruvchi_ismi": store.boshqaruvchi_ismi, "manzil": store.manzil,
             "tel": store.tel, "ish_vaqti": store.ish_vaqti, "ochiq": store.ochiq,
             "tayyorlanish_vaqti": store.tayyorlanish_vaqti, "yetkazish_rejimi": store.yetkazish_rejimi,
             "kuryer_narxi": float(store.kuryer_narxi or 0),

@@ -293,3 +293,49 @@ def test_pro_tariff_can_open_cafe_but_lite_cannot(client, monkeypatch):
     assert [c["nomi"] for c in cafes] == ["Lavash House"]
     me = client.get("/api/auth/me", headers=seller).json()["user"]
     assert me["obunalar"][0]["turi"] == "kafe" and me["obunalar"][0]["tarif_turi"] == "pro"
+
+
+def test_store_photos_up_to_six_first_is_main(client):
+    seller, uid = _tg_user(405)
+    sid, _ = _store(admin_ids=[uid], logo="/m/eski")
+    assert client.get(f"/api/stores/{sid}").json()["rasmlar"] == ["/m/eski"]  # eski do'kon: bitta rasm
+    r = client.patch(f"/api/admin/stores/{sid}", headers=seller, json={"rasmlar": ["/m/1", " ", "/m/2", "/m/3"]})
+    assert r.status_code == 200
+    d = client.get(f"/api/stores/{sid}").json()
+    assert d["rasmlar"] == ["/m/1", "/m/2", "/m/3"] and d["logo"] == "/m/1"
+    assert client.patch(f"/api/admin/stores/{sid}", headers=seller, json={"rasmlar": [f"/m/{i}" for i in range(7)]}).status_code == 422
+    client.patch(f"/api/admin/stores/{sid}", headers=seller, json={"logo": "/m/yangi"})  # eski ilova faqat logo yuborsa
+    assert client.get(f"/api/stores/{sid}").json()["rasmlar"] == ["/m/yangi", "/m/2", "/m/3"]
+
+
+def test_hot_deal_stacks_on_discount_notifies_once_a_day(client, monkeypatch):
+    from backend.app.routers import admin as admin_router
+    sent = []
+    monkeypatch.setattr(admin_router, "send_push_many", lambda tokens, t, b, d=None: sent.append((tuple(tokens), t)) or len(tokens))
+    seller, uid = _tg_user(406)
+    sid, pid = _store(admin_ids=[uid])
+    with SessionLocal() as db:
+        p = db.get(Product, pid)
+        p.skidka_foizi, p.yakuniy_narx, p.olcham, p.tavsif = 20, 80, "S,M", "Zo'r"
+        db.add(User(telegram_id=407, ism="Xaridor", expo_push_token="ExponentPushToken[abc]"))
+        db.get(User, uid).expo_push_token = "ExponentPushToken[seller]"
+        db.commit()
+    r = client.post(f"/api/admin/products/{pid}/qaynoq", headers=seller, json={"foiz": 25, "soat": 24}).json()
+    assert (r["sotuv_narxi"], r["umumiy_foiz"], r["xabar_yuborildi"]) == (60, 40, True)
+    assert sent == [(("ExponentPushToken[abc]",), "🔥 Qaynoq narx: −40%")]  # sotuvchining o'ziga emas
+    item = next(x for x in client.get("/api/products").json() if x["id"] == pid)
+    assert (item["sotuv_narxi"], item["qaynoq_foizi"], item["umumiy_foiz"]) == (60, 25, 40) and item["qaynoq_tugash"]
+    # sutkada bir martadan ko'p xabar yo'q
+    assert client.post(f"/api/admin/products/{pid}/qaynoq", headers=seller, json={"foiz": 30, "soat": 3}).json()["xabar_yuborildi"] is False
+    assert len(sent) == 1
+    # checkout qaynoq narxni oladi
+    buyer, _ = _register(client, "hot@example.test")
+    o = client.post("/api/checkout", headers=buyer, json={"items": [{"product_id": pid, "soni": 1}], "yetkazish_turi": "pickup"}).json()
+    assert o["buyurtmalar"][0]["jami_narx"] == 56
+    # admin ro'yxati tahrirlash uchun to'liq ma'lumot beradi
+    row = client.get(f"/api/admin/stores/{sid}/products", headers=seller).json()[0]
+    assert (row["olcham"], row["tavsif"], row["qaynoq_foizi"]) == ("S,M", "Zo'r", 30)
+    client.delete(f"/api/admin/products/{pid}/qaynoq", headers=seller)
+    item = next(x for x in client.get("/api/products").json() if x["id"] == pid)
+    assert (item["sotuv_narxi"], item["qaynoq_foizi"]) == (80, 0)
+    assert client.post(f"/api/admin/products/{pid}/qaynoq", headers=seller, json={"foiz": 95, "soat": 3}).status_code == 422

@@ -1,6 +1,6 @@
 """ARZON 2.0 admin router (native users and Expo push)."""
-from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime, timedelta, timezone
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Product, PromoCode, Store, PickupPoint, Order, User, YetkazishHudud
 from ..security import require_admin, check_store_access, get_admin_store_ids, is_super_admin
-from ..services.push import push_store_admins, push_user
+from ..models import _as_aware, _now, qaynoq_faol, sotuv_narxi, umumiy_foiz
+from ..services.push import push_store_admins, push_user, send_push_many
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -30,10 +31,14 @@ class ProductBody(BaseModel):
     skidka_muddati: datetime | None = None
 
 
+DOKON_RASM_MAX = 6
+
+
 class StoreProfile(BaseModel):
     nomi: str | None = None
     boshqaruvchi_ismi: str | None = None
     logo: str | None = None
+    rasmlar: list[str] | None = Field(default=None, max_length=DOKON_RASM_MAX)
     logotip: str | None = None
     manzil: str | None = None
     tel: str | None = None
@@ -68,7 +73,15 @@ def update_store(store_id: int, payload: StoreProfile, admin_id: int = Depends(r
     store = check_store_access(admin_id, store_id, db)
     if payload.yetkazish_rejimi is not None and payload.yetkazish_rejimi not in ("ozi", "platforma"):
         raise HTTPException(400, "yetkazish_rejimi 'ozi' yoki 'platforma' bo'lishi kerak.")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    if "rasmlar" in data:
+        # Birinchi rasm — asosiy: katalog kartochkalari `logo` ni ko'rsatadi, shuning uchun sinxron.
+        data["rasmlar"] = [r.strip() for r in (data["rasmlar"] or []) if r and r.strip()][:DOKON_RASM_MAX]
+        data["logo"] = data["rasmlar"][0] if data["rasmlar"] else None
+    elif "logo" in data:
+        rest = [r for r in (store.rasmlar or [])[1:] if r]
+        data["rasmlar"] = ([data["logo"]] + rest) if data["logo"] else rest
+    for field, value in data.items():
         setattr(store, field, value)
     db.commit()
     db.refresh(store)
@@ -110,6 +123,56 @@ def update_product(product_id: int, payload: ProductBody, admin_id: int = Depend
     db.commit()
     db.refresh(product)
     return {"id": product.id, "ok": True}
+
+
+class QaynoqBody(BaseModel):
+    foiz: int = Field(ge=5, le=90)
+    soat: int = Field(ge=1, le=72)
+    xabar: bool = True
+
+
+QAYNOQ_XABAR_ORALIGI = timedelta(hours=24)
+
+
+@router.post("/products/{product_id}/qaynoq")
+def start_hot_deal(product_id: int, body: QaynoqBody, background: BackgroundTasks,
+                   admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    """🔥 Qaynoq chegirma: oddiy chegirmaga qo'shimcha, `soat` davomida. Xaridorlarga xabar — do'kondan sutkada bir marta."""
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(404, "Mahsulot topilmadi.")
+    store = check_store_access(admin_id, product.store_id, db)
+    hozir = _now()
+    product.qaynoq_foizi = body.foiz
+    product.qaynoq_tugash = hozir + timedelta(hours=body.soat)
+    xabar_yuborildi = False
+    oxirgi = _as_aware(store.qaynoq_xabar_vaqti)
+    if body.xabar and store.holat == "faol" and (oxirgi is None or hozir - oxirgi >= QAYNOQ_XABAR_ORALIGI):
+        tokens = [t for uid, t in db.execute(select(User.id, User.expo_push_token).where(User.expo_push_token.is_not(None))).all()
+                  if uid not in (store.admin_ids or [])]
+        if tokens:
+            store.qaynoq_xabar_vaqti = hozir
+            muddat = f"{body.soat} soat" if body.soat < 48 else f"{body.soat // 24} kun"
+            background.add_task(send_push_many, tokens, f"🔥 Qaynoq narx: −{umumiy_foiz(product, hozir)}%",
+                                f"{product.nomi} — {store.nomi}da faqat {muddat}!",
+                                {"type": "product", "product_id": product.id})
+            xabar_yuborildi = True
+    db.commit()
+    keyingi = _as_aware(store.qaynoq_xabar_vaqti)
+    return {"ok": True, "sotuv_narxi": sotuv_narxi(product, hozir), "umumiy_foiz": umumiy_foiz(product, hozir),
+            "qaynoq_tugash": product.qaynoq_tugash.isoformat(), "xabar_yuborildi": xabar_yuborildi,
+            "keyingi_xabar": (keyingi + QAYNOQ_XABAR_ORALIGI).isoformat() if keyingi else None}
+
+
+@router.delete("/products/{product_id}/qaynoq")
+def stop_hot_deal(product_id: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(404, "Mahsulot topilmadi.")
+    check_store_access(admin_id, product.store_id, db)
+    product.qaynoq_foizi, product.qaynoq_tugash = 0, None
+    db.commit()
+    return {"ok": True}
 
 
 @router.delete("/products/{product_id}")
@@ -303,10 +366,20 @@ def handed_over(order_id: int, admin_id: int = Depends(require_admin), db: Sessi
 def store_products(store_id: int, admin_id: int = Depends(require_admin), db: Session = Depends(get_db)):
     check_store_access(admin_id, store_id, db)
     rows = db.scalars(select(Product).where(Product.store_id == store_id).order_by(Product.id.desc())).all()
-    return [{"id": p.id, "nomi": p.nomi, "narxi": float(p.narxi), "yakuniy_narx": float(p.yakuniy_narx) if p.yakuniy_narx is not None else None,
-             "skidka_foizi": p.skidka_foizi, "skidka_muddati": p.skidka_muddati.isoformat() if p.skidka_muddati else None,
-             "kategoriya": p.kategoriya, "holat_turi": p.holat_turi, "miqdor": p.miqdor, "stop_list": p.stop_list,
-             "rasm_url": p.rasm_url} for p in rows]
+    hozir = _now()
+    # Tahrirlash sahifasi shu ma'lumotdan to'ldiriladi — hamma maydon bo'lishi shart (aks holda saqlashda o'chib ketadi).
+    return [{"id": p.id, "nomi": p.nomi, "narxi": float(p.narxi),
+             "yakuniy_narx": float(p.yakuniy_narx) if p.yakuniy_narx is not None else None,
+             "skidka_foizi": p.skidka_foizi,
+             "skidka_muddati": _as_aware(p.skidka_muddati).isoformat() if p.skidka_muddati else None,
+             "kategoriya": p.kategoriya, "holat_turi": p.holat_turi, "holat_izohi": p.holat_izohi,
+             "miqdor": p.miqdor, "stop_list": p.stop_list, "porsiya": p.porsiya, "tayyorlanish_daq": p.tayyorlanish_daq,
+             "olcham": p.olcham, "rang": p.rang, "tavsif": p.tavsif, "rasm_url": p.rasm_url,
+             "rasm_urls": p.rasm_urls or [], "rasm_nisbati": p.rasm_nisbati,
+             "sotuv_narxi": sotuv_narxi(p, hozir), "umumiy_foiz": umumiy_foiz(p, hozir),
+             "qaynoq_foizi": p.qaynoq_foizi if qaynoq_faol(p, hozir) else 0,
+             "qaynoq_tugash": _as_aware(p.qaynoq_tugash).isoformat() if qaynoq_faol(p, hozir) else None}
+            for p in rows]
 
 
 @router.get("/stores/{store_id}/pickup-points")
