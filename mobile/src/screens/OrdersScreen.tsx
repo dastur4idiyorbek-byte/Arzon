@@ -10,7 +10,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "../ui/Ikonka";
 import { api, money, xatoMatni } from "../api";
 import { colors, radius, spacing, font, border } from "../theme";
-import { Order } from "../types";
+import { Order, qatorMatni } from "../types";
 import { Loader } from "./panels/PanelUI";
 import { useAuth } from "../auth/AuthContext";
 import { Badge, Input, PrimaryButton } from "../ui/Form";
@@ -114,7 +114,7 @@ export default function OrdersScreen({ navigation }: any) {
                 <Badge text={st.t} tone={st.tone} />
               </View>
               {(o.mahsulotlar || []).map((m: any, i: number) => (
-                <Text key={i} style={s.item}>• {m.nomi} × {m.soni}</Text>
+                <Text key={i} style={s.item}>• {qatorMatni(m)}</Text>
               ))}
               <View style={s.sep} />
               <Line a="To'lov turi" b={tolovTuri(o)} />

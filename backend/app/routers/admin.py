@@ -1,7 +1,7 @@
 """ARZON 2.0 admin router (native users and Expo push)."""
 from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -14,6 +14,11 @@ from ..services.qr import kodni_ajrat, rasmdan_oqish
 from ..services.push import all_tokens, push_store_admins, push_user, send_push_many
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+
+class VariantBody(BaseModel):
+    nomi: str = Field(min_length=1, max_length=40)
+    narx: float = Field(ge=0)
 
 
 class ProductBody(BaseModel):
@@ -31,6 +36,35 @@ class ProductBody(BaseModel):
     miqdor: int | None = Field(default=None, ge=0)
     skidka_foizi: int = Field(default=0, ge=0, le=100)
     skidka_muddati: datetime | None = None
+    olcham: str | None = Field(default=None, max_length=64)
+    rang: str | None = Field(default=None, max_length=64)
+    rasm_nisbati: str | None = Field(default=None, max_length=8)
+    korinish: str | None = Field(default=None, max_length=16)
+    birlik: str | None = Field(default=None, max_length=16)
+    qadam: int | None = Field(default=None, ge=1, le=100000)
+    variant_turi: str | None = Field(default=None, max_length=32)
+    variantlar: list[VariantBody] | None = Field(default=None, max_length=30)
+
+    @field_validator("variantlar")
+    @classmethod
+    def _variantlar(cls, v):
+        if not v:
+            return None
+        nomlar = [x.nomi.strip() for x in v]
+        if len(set(n.lower() for n in nomlar)) != len(nomlar):
+            raise ValueError("Variant nomlari takrorlanmasin.")
+        return v
+
+    def toza(self, **kw) -> dict:
+        d = self.model_dump(**kw)
+        if "variantlar" in d:
+            d["variantlar"] = [{"nomi": x["nomi"].strip(), "narx": x["narx"]} for x in (d["variantlar"] or [])] or None
+            if d["variantlar"]:  # asosiy narx — eng arzon variant (katalogda «...dan» ko'rinadi)
+                d["narxi"] = min(x["narx"] for x in d["variantlar"])
+        for k in ("olcham", "rang", "birlik", "variant_turi"):
+            if isinstance(d.get(k), str):
+                d[k] = d[k].strip() or None
+        return d
 
 
 DOKON_RASM_MAX = 6
@@ -99,7 +133,7 @@ def add_product(store_id: int, payload: ProductBody, admin_id: int = Depends(req
         count = db.scalar(select(func.count(Product.id)).where(Product.store_id == store_id)) or 0
         if count >= store.mahsulot_limiti:
             raise HTTPException(400, "Mahsulot limiti to'lgan.")
-    product = Product(store_id=store_id, **payload.model_dump())
+    product = Product(store_id=store_id, **payload.toza())
     if product.skidka_foizi:
         product.yakuniy_narx = round(product.narxi * (100 - product.skidka_foizi) / 100, 2)
     db.add(product)
@@ -118,7 +152,7 @@ def update_product(product_id: int, payload: ProductBody, background: Background
     store = check_store_access(admin_id, product.store_id, db)
     eski_narx = float(product.narxi)
     eski_skidka = product.skidka_foizi if skidka_faol(product) else 0
-    updates = payload.model_dump(exclude_unset=True)
+    updates = payload.toza(exclude_unset=True)
     for field, value in updates.items():
         setattr(product, field, value)
     if product.skidka_foizi:
@@ -431,6 +465,8 @@ def store_products(store_id: int, admin_id: int = Depends(require_admin), db: Se
              "miqdor": p.miqdor, "stop_list": p.stop_list, "porsiya": p.porsiya, "tayyorlanish_daq": p.tayyorlanish_daq,
              "olcham": p.olcham, "rang": p.rang, "tavsif": p.tavsif, "rasm_url": p.rasm_url,
              "rasm_urls": p.rasm_urls or [], "rasm_nisbati": p.rasm_nisbati,
+             "birlik": p.birlik, "qadam": p.qadam, "variant_turi": p.variant_turi, "variantlar": p.variantlar or [],
+             "korinish": p.korinish or "ommaviy",
              "sotuv_narxi": sotuv_narxi(p, hozir), "umumiy_foiz": umumiy_foiz(p, hozir),
              "qaynoq_foizi": p.qaynoq_foizi if qaynoq_faol(p, hozir) else 0,
              "qaynoq_tugash": _as_aware(p.qaynoq_tugash).isoformat() if qaynoq_faol(p, hozir) else None}

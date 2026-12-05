@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import (ObunaTarif, PickupPoint, PlatformaTolovUsuli, Product, PromoCode, Store, User, YetkazishHudud,
-                      _as_aware, _now, dokon_rasmlari, qaynoq_faol, skidka_faol, sotuv_narxi, umumiy_foiz)
+                      _as_aware, _now, dokon_rasmlari, qaynoq_faol, skidka_faol, sotuv_narxi, umumiy_foiz, variant_narxi)
 from ..services.catalog import reytinglar, sotilganlar, tavsiya_bali
 from ..security import get_current_user
 
@@ -46,6 +46,11 @@ def product_out(product: Product, store: Store, reyting: tuple[float, int] | Non
         "qaynoq_tugash": _as_aware(product.qaynoq_tugash).isoformat() if qaynoq else None,
         "umumiy_foiz": umumiy_foiz(product, hozir),
         "olcham": product.olcham, "rang": product.rang, "rasm_nisbati": product.rasm_nisbati,
+        "birlik": product.birlik, "qadam": product.qadam, "variant_turi": product.variant_turi,
+        # Har variant: asl narx va xaridor to'laydigan narx (chegirmalar bilan).
+        "variantlar": [{"nomi": v.get("nomi"), "narx": float(v.get("narx") or 0),
+                        "sotuv_narxi": variant_narxi(product, v.get("nomi"), hozir)} for v in (product.variantlar or [])],
+        "korinish": product.korinish or "ommaviy",
         "kategoriya": product.kategoriya, "holat_turi": product.holat_turi,
         "holat_izohi": product.holat_izohi, "porsiya": product.porsiya,
         "tayyorlanish_daq": product.tayyorlanish_daq, "stop_list": product.stop_list,

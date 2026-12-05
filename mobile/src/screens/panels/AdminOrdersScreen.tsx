@@ -11,7 +11,7 @@ import { Text } from "../../ui/Matn";
 import { useFocusEffect } from "@react-navigation/native";
 import { api, money, xatoMatni } from "../../api";
 import { colors, radius, spacing, font, border } from "../../theme";
-import { toliqUrl } from "../../types";
+import { toliqUrl, qatorMatni } from "../../types";
 import { googleMapsUrl, yandexMapsUrl, openUrl, callPhone } from "../../maps";
 import { Loader, Empty, Btn } from "./PanelUI";
 import { Input, Badge } from "../../ui/Form";
@@ -94,7 +94,7 @@ export default function AdminOrdersScreen({ route }: any) {
             </View>
             <Text style={s.meta}>👤 {o.mijoz_ism || "Mijoz"} {o.mijoz_tel ? `· ${o.mijoz_tel}` : ""}</Text>
             {(o.mahsulotlar || []).map((m: any, i: number) => (
-              <Text key={i} style={s.item}>• {m.nomi} × {m.soni}</Text>
+              <Text key={i} style={s.item}>• {qatorMatni(m)}</Text>
             ))}
             <Text style={s.meta}>
               {o.yetkazish_turi === "pickup" ? "📦 Punktdan olish" : platformaKuryeri ? "🚚 ARZON kuryeri" : "🚚 O'zim yetkazaman"}
