@@ -122,7 +122,7 @@ export default function OrdersScreen({ navigation }: any) {
 
               {/* Nima olinyapti — aniq */}
               <Text style={s.bolim}>Tovarlar</Text>
-              <Tovarlar o={o} />
+              <Tovarlar o={o} navigation={navigation} />
               <Hisob o={o} />
 
               <View style={s.sep} />

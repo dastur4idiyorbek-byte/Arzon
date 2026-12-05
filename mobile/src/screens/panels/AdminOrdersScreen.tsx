@@ -41,7 +41,7 @@ const guruhi = (o: any): Guruh =>
     : ["topshirildi", "bekor_qilindi", "mijoz_rad_etdi"].includes(o.holat) ? "tugagan"
     : "jarayon";  // to'lov kutilayotganlar ham shu yerda
 
-export default function AdminOrdersScreen({ route }: any) {
+export default function AdminOrdersScreen({ route, navigation }: any) {
   const { storeId } = route.params;
   const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -161,7 +161,7 @@ export default function AdminOrdersScreen({ route }: any) {
 
             {/* Tovarlar va hisob */}
             <Text style={s.bolim}>Tovarlar</Text>
-            <Tovarlar o={o} />
+            <Tovarlar o={o} navigation={navigation} />
             <Hisob o={o} sotuvchi />
 
             <View style={s.usul}>

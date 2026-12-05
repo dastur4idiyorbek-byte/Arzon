@@ -61,6 +61,16 @@ def product_out(product: Product, store: Store, reyting: tuple[float, int] | Non
     }
 
 
+@router.get("/products/{product_id}")
+def get_product(product_id: int, db: Session = Depends(get_db)):
+    """Bitta tovar (buyurtmadagi tovarni bosganda uning sahifasi ochiladi)."""
+    product = db.get(Product, product_id)
+    store = db.get(Store, product.store_id) if product else None
+    if product is None or store is None or store.holat not in ("faol", "vaqtincha_toxtatilgan"):
+        raise HTTPException(404, "Bu tovar endi sotuvda yo'q.")
+    return product_out(product, store, reytinglar(db).get(product.id), sotilganlar(db).get(product.id, 0))
+
+
 @router.get("/stores")
 def list_stores(db: Session = Depends(get_db)):
     stores = db.scalars(select(Store).where(
